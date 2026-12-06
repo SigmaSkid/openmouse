@@ -6,7 +6,7 @@ import type { ControlSnapshot } from "../../../device/types";
 import { displayText, t, tp } from "../../../i18n/index";
 import { RateSlider, StepperSlider, SwitchRow } from "../../../shared/ui";
 import type { InterfaceLocale } from "../../settings/interface-preferences";
-import { M484AnalogBench, M484_ANALOG_KEYS, m484AnalogPost, m484AnalogToken } from "./m484-analog-dev";
+import { M484AnalogBench, M484_ANALOG_KEYS, m484AnalogEndpoint } from "./m484-analog-dev";
 import { downloadJson } from "../../../shared/download-json";
 import { M484DeadZoneProbeCard } from "./M484DeadZoneProbeCard";
 import { M484NativeCalibrationCard } from "./M484NativeCalibrationCard";
@@ -130,7 +130,7 @@ function TravelMonitor({ locale, indices, state, disabled }: {
     let currentBench: M484AnalogBench | null = null;
     try {
       if (withBridge && canBridge) {
-        currentBench = new M484AnalogBench(m484AnalogPost(m484AnalogToken(bridgeUrl)), setBridgeStats, () => {
+        currentBench = new M484AnalogBench(m484AnalogEndpoint(bridgeUrl), setBridgeStats, () => {
           if (operation.current === abort) { setBridgeError(true); abort.abort(); }
         });
         bench.current = currentBench;

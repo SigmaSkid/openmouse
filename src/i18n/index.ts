@@ -250,7 +250,7 @@ const en = {
   "kb.m484.openDraft": "Open draft",
   "kb.m484.badDraft": "Choose a complete keymap draft for this keyboard and firmware.",
   "kb.m484.analogBenchHint": "Development bench: use the same live travel stream to send WASD to a local virtual controller. Start with all keys released. Physical keyboard input stays enabled. Keep this page visible.",
-  "kb.m484.analogBridgeUrl": "Local bridge URL (including token)",
+  "kb.m484.analogBridgeUrl": "Local WebSocket bridge URL (including token)",
   "kb.m484.analogBenchStart": "Start travel and analog bridge",
   "kb.m484.analogAxes": "Stick axes",
   "kb.m484.analogPackets": "Bridge packets",
