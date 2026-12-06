@@ -217,3 +217,34 @@ async function bridgeRequest<T>(
   if (!response.ok) throw new BridgeHttpError(response.status);
   return await response.json() as T;
 }
+
+/** Native M484 service configuration. No input samples cross this API. */
+export interface BridgeM484AnalogConfig {
+  enabled: boolean;
+  keys: [number, number, number, number];
+  topSteps: number;
+  bottomSteps: number;
+  exponent: number;
+}
+
+export interface BridgeM484AnalogStatus {
+  config: BridgeM484AnalogConfig;
+  running: boolean;
+  starting: boolean;
+  error: string | null;
+  depths: [number, number, number, number];
+  axes: [number, number];
+  samples: [number, number, number, number];
+  heartbeats: number;
+  expired: [boolean, boolean, boolean, boolean];
+}
+
+export function bridgeM484AnalogStatus(signal?: AbortSignal): Promise<BridgeM484AnalogStatus> {
+  return bridgeRequest("/v1/analog/m484", undefined, signal);
+}
+
+export function configureBridgeM484Analog(config: BridgeM484AnalogConfig): Promise<BridgeM484AnalogStatus> {
+  return bridgeRequest("/v1/analog/m484", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config),
+  }, undefined, 5000);
+}

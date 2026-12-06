@@ -6,8 +6,6 @@ import type { ControlSnapshot } from "../../../device/types";
 import { displayText, t, tp } from "../../../i18n/index";
 import { RateSlider, StepperSlider, SwitchRow } from "../../../shared/ui";
 import type { InterfaceLocale } from "../../settings/interface-preferences";
-import { M484AnalogBench, M484_ANALOG_KEYS, m484AnalogEndpoint } from "./m484-analog-dev";
-import { downloadJson } from "../../../shared/download-json";
 import { M484DeadZoneProbeCard } from "./M484DeadZoneProbeCard";
 import { M484NativeCalibrationCard } from "./M484NativeCalibrationCard";
 import { M484CalibrationAuditCard } from "./M484CalibrationAuditCard";
@@ -80,11 +78,6 @@ function TravelMonitor({ locale, indices, state, disabled }: {
   disabled: boolean;
 }): ReactNode {
   const operation = useRef<AbortController | null>(null);
-  const bench = useRef<M484AnalogBench | null>(null);
-  const [bridgeUrl, setBridgeUrl] = useState("");
-  const [bridgeError, setBridgeError] = useState(false);
-  const [bridgeStats, setBridgeStats] = useState<{ axes: [number,number]; packets: number; changes: number; expired: boolean[] } | null>(null);
-  const [bridgeReport,setBridgeReport] = useState<ReturnType<M484AnalogBench["report"]> | null>(null);
   const [watching, setWatching] = useState(false);
   const [samples, setSamples] = useState<readonly M484TravelSample[]>([]);
   const pending = useRef(new Map<number, M484TravelSample>());
@@ -96,26 +89,20 @@ function TravelMonitor({ locale, indices, state, disabled }: {
   };
   const session = control.keyboardSession();
   useEffect(() => {
-    const stop = () => { bench.current?.close(); operation.current?.abort(); };
-    const hidden = () => { if (document.hidden && bench.current) stop(); };
-    document.addEventListener("visibilitychange", hidden);
+    const stop = () => operation.current?.abort();
     window.addEventListener("pagehide", stop);
     return () => {
-      document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", stop);
       stop();
       clear();
       operation.current = null;
-      bench.current = null;
     };
   }, [session]);
   const { stepMm, maximumSteps } = state.configuration.travelLimits;
   const format = new Intl.NumberFormat(locale, { style: "unit", unit: "millimeter", maximumFractionDigits: 3 });
 
-  const canBridge = import.meta.env.DEV && maximumSteps === 40 && stepMm === 0.1 && indices.length === 4 && M484_ANALOG_KEYS.every(index => indices.includes(index));
-  const startOrStop = async (withBridge = false) => {
+  const startOrStop = () => {
     if (operation.current) {
-      bench.current?.close();
       operation.current.abort();
       return;
     }
@@ -124,23 +111,10 @@ function TravelMonitor({ locale, indices, state, disabled }: {
     clear();
     setSamples([]);
     setWatching(true);
-    setBridgeError(false);
-    setBridgeStats(null);
-    setBridgeReport(null);
-    let currentBench: M484AnalogBench | null = null;
-    try {
-      if (withBridge && canBridge) {
-        currentBench = new M484AnalogBench(m484AnalogEndpoint(bridgeUrl), setBridgeStats, () => {
-          if (operation.current === abort) { setBridgeError(true); abort.abort(); }
-        });
-        bench.current = currentBench;
-        if (!await currentBench.arm() || abort.signal.aborted || operation.current !== abort) return;
-      }
-      const accepted = await control.runKeyboardCommand({
+    void control.runKeyboardCommand({
       kind: "m484Travel", indices, signal: abort.signal,
       listener: sample => {
         if (abort.signal.aborted) return;
-        currentBench?.observe(sample);
         pending.current.delete(sample.index);
         pending.current.set(sample.index, sample);
         if (frame.current !== null) return;
@@ -149,19 +123,13 @@ function TravelMonitor({ locale, indices, state, disabled }: {
           setSamples([...pending.current.values()].slice(-6).reverse());
         });
       },
-    }, session);
-      if (withBridge && !accepted && operation.current === abort) setBridgeError(true);
-    } catch { if (operation.current === abort) setBridgeError(true); }
-    finally {
-      currentBench?.close();
+    }, session).finally(() => {
       if (operation.current !== abort) return;
       operation.current = null;
-      bench.current = null;
-      if (currentBench) setBridgeReport(currentBench.report());
       clear();
       setWatching(false);
       setSamples([]);
-    }
+    });
   };
 
   return (
@@ -178,21 +146,9 @@ function TravelMonitor({ locale, indices, state, disabled }: {
           </div>
         );
       })}
-      <button type="button" className="om-btn" disabled={disabled && !watching} onClick={() => void startOrStop()}>
+      <button type="button" className="om-btn" disabled={disabled && !watching} onClick={startOrStop}>
         {t(locale, watching ? "map.stop" : "hw.start")}
       </button>
-      {canBridge ? <div className="keyboard-fields">
-        <p className="setting-note">{t(locale,"kb.m484.analogBenchHint")}</p>
-        <label htmlFor="m484-analog-url">{t(locale,"kb.m484.analogBridgeUrl")}</label>
-        <input id="m484-analog-url" type="password" autoComplete="off" value={bridgeUrl} disabled={disabled || watching}
-          onChange={event => setBridgeUrl(event.currentTarget.value)} />
-        <button type="button" className="om-btn" disabled={watching || disabled || !bridgeUrl.trim()}
-          onClick={() => void startOrStop(true)}>{t(locale,"kb.m484.analogBenchStart")}</button>
-        {bridgeStats ? <output>{t(locale,"kb.m484.analogAxes")}: {bridgeStats.axes.join(" / ")} · {t(locale,"kb.m484.analogPackets")}: {bridgeStats.packets} · {t(locale,"kb.m484.analogChanges")}: {bridgeStats.changes}</output> : null}
-        {bridgeStats?.expired.some(Boolean) && watching ? <p className="setting-note">{t(locale,"kb.m484.analogStale")}</p> : null}
-        {bridgeError ? <p role="alert" className="setting-note">{t(locale,"kb.m484.analogError")}</p> : null}
-        {bridgeReport ? <button type="button" className="om-btn is-sm" onClick={()=>downloadJson({...bridgeReport, identity:state.identity, configuration:state.configuration},"m484-analog-openmouse-report.json")}>{t(locale,"kb.m484.auditExport")}</button> : null}
-      </div> : null}
     </div>
   );
 }

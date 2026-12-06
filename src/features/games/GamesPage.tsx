@@ -10,6 +10,7 @@ import { GameProfilePanel } from "./GameProfilePanel";
 import { gameIdentity, localGame, presetGames } from "./local-applications";
 import { AppIcon } from "./AppIcon";
 import { BRIDGE_RELEASES_URL } from "../bridge/BridgeStatus";
+import { M484AnalogConfigCard } from "../bridge/M484AnalogConfigCard";
 
 const LocalApplicationDialog = lazy(() => import("./LocalApplicationDialog").then((module) => ({ default: module.LocalApplicationDialog })));
 
@@ -155,6 +156,7 @@ export function GamesPage({ snapshot }: { snapshot: ControlSnapshot }): ReactNod
       <div><h2>{t(locale, !active ? "games.needsBridgeTitle" : "localApps.updateBridge")}</h2><p>{t(locale, !active ? "games.needsBridgeBody" : "localApps.privacy")}</p></div>
       <a className="om-btn" href={BRIDGE_RELEASES_URL} target="_blank" rel="noreferrer"><Download size={15} strokeWidth={2} aria-hidden="true" />{t(locale, "bridge.download")}</a>
     </section> : null}
+    {import.meta.env.DEV ? <M484AnalogConfigCard locale={locale} /> : null}
     <section className="games-section" aria-labelledby="local-apps-heading">
       <div className="games-section-head">
         <h2 id="local-apps-heading">{t(locale, "localApps.yours")}</h2>

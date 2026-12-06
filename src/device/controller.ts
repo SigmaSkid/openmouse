@@ -4,7 +4,7 @@ import type { KeyboardCommand } from "./keyboard-workspace.ts";
 import type { KeyboardKeyReport } from "./keyboard-client.ts";
 import { cachedBatterySamples, estimateBatteryTime, estimateFromRatedLife, HISTORY_ESTIMATE_MAX_AGE_MS, ratedBattery, recordBatterySample, type BatteryMode } from "../features/devices/battery-history";
 import { bridgeEmptyResultMessage, isBridgeHidActive } from "../features/bridge/bridge-hid";
-import { applyBridgeNativeSettings } from "../features/bridge/bridge";
+import { applyBridgeNativeSettings, bridgeM484AnalogStatus, configureBridgeM484Analog, type BridgeM484AnalogConfig, type BridgeM484AnalogStatus } from "../features/bridge/bridge";
 import { pollingRateText } from "../shared/polling-rate";
 import { keyChordFromLabel } from "../shared/hid-keys";
 import {
@@ -3907,6 +3907,29 @@ export function keyboardSession(): unknown {
   return activeKeyboard;
 }
 
+/** Release the vendor HID handle before starting native analog emulation. */
+export function configureM484AnalogFromPanel(config: BridgeM484AnalogConfig): Promise<BridgeM484AnalogStatus> {
+  const run = activationQueue.then(async () => {
+    activationInProgress = true;
+    try {
+      if (config.enabled && activeKeyboard?.device.vendorId === 0x0416
+          && activeKeyboard.device.productId === 0x7372) {
+        if (keyboardBusy) throw new Error(st("kb.m484.analogOwnership"));
+        const keyboard = activeKeyboard;
+        await keyboard.close();
+        if (activeKeyboard === keyboard) {
+          activeKeyboard = null;
+          showDisconnectedState();
+          emit();
+        }
+      }
+      return await configureBridgeM484Analog(config);
+    } finally { activationInProgress = false; }
+  });
+  activationQueue = run.then(() => undefined, () => undefined);
+  return run;
+}
+
 export async function paintLogitechZones(session: unknown, colors: Extract<KeyboardCommand, { kind: "logitechLiveZones" }>["colors"], wake = true): Promise<void> {
   const client = activeKeyboard;
   if (client?.family !== "logitech" || client !== session) throw new Error("The Logitech keyboard is no longer active.");
@@ -4463,6 +4486,10 @@ async function activateClientNow(
 
 /** Activate a keyboard: identity, polling and trigger only — no mouse status. */
 async function activateKeyboardClientNow(client: KeyboardClient): Promise<void> {
+  if (import.meta.env.DEV && client.device.vendorId === 0x0416 && client.device.productId === 0x7372) {
+    const native = await bridgeM484AnalogStatus().catch(() => null);
+    if (native?.running || native?.starting || native?.config.enabled) throw new Error(st("kb.m484.analogOwnership"));
+  }
   while (refreshInProgress) {
     await new Promise<void>((resolve) => window.setTimeout(resolve, 25));
   }
