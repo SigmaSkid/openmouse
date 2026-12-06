@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createM484ManagedKeymap, editM484ManagedAssignment, m484FactoryKeymap, withM484KeymapBinding } from "@openmouse/keyboard-protocol/m484";
-import { beginM484KeymapUpload, finishM484KeymapUpload, readM484KeymapJournal } from "./m484-keymap-journal.ts";
+import { createM484ManagedKeymap, editM484ManagedAssignment, m484FactoryKeymap, withM484KeymapBinding } from "@openmouse/keyboard-protocol/redragon";
+import { beginM484KeymapUpload, finishM484KeymapUpload, readM484KeymapJournal, m484PreviewJournalStorage } from "./m484-keymap-journal.ts";
 
 const identity = { board: "M484", hardwareCode: "22", deviceClass: "KB", makerCode: "FR",
   product: "7272USZAXNHJHERGB", firmware: "V1_13_00", build: "Aug 19 2024 13:42:28" };
@@ -45,4 +45,12 @@ test("recovery journal retains complete advanced banks and the earlier ordinary 
   assert.deepEqual(recovered.previous, mixed);
   assert.deepEqual(recovered.target.advanced, mixed.advanced);
   assert.deepEqual(recovered.target.base.slice(56,60), [0,0x68,0,0]);
+});
+
+test("preview recovery storage is ephemeral and scoped to the synthetic session", () => {
+  const first = {}, second = {};
+  const storage = m484PreviewJournalStorage(first);
+  storage.setItem("record", "synthetic");
+  assert.equal(m484PreviewJournalStorage(first).getItem("record"), "synthetic");
+  assert.equal(m484PreviewJournalStorage(second).getItem("record"), null);
 });

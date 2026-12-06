@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { M484DeadZoneProbe, M484Identity } from "@openmouse/keyboard-protocol/m484";
+import type { M484DeadZoneProbe, M484Identity } from "@openmouse/keyboard-protocol/redragon";
 import * as control from "../../../device/controller";
 import { t } from "../../../i18n/index";
 import { downloadJson } from "../../../shared/download-json";

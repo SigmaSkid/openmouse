@@ -47,16 +47,21 @@ export const PREVIEW_KEYS = [
   "logitech-legacy",
   "steelseries-gen2",
   "incott",
+  "angry-miao-infinity-100",
+  "angry-miao-infinity-97",
+  "angry-miao-infinity-100r2",
   "arbiter-polar-65-pro",
   "arbiter-polar-65",
   "glorious-gmmk2-65-iso",
   "glorious-gmmk3-he-75",
   "mchose-ace68-air",
+  "redragon-k721wrb",
+  "asus-mini",
 ] as const;
 
 export type PreviewMode = typeof PREVIEW_KEYS[number];
 /** Keyboard previews have no mouse status; they run a stand-in keyboard client instead. */
-export type KeyboardPreviewMode = "arbiter-polar-65-pro" | "arbiter-polar-65" | "glorious-gmmk2-65-iso" | "glorious-gmmk3-he-75" | "mchose-ace68-air";
+export type KeyboardPreviewMode = "arbiter-polar-65-pro" | "arbiter-polar-65" | "glorious-gmmk2-65-iso" | "glorious-gmmk3-he-75" | "mchose-ace68-air" | "redragon-k721wrb";
 export type FixturePreviewMode = Exclude<PreviewMode, "list" | "slots" | "superstrike" | KeyboardPreviewMode>;
 
 export function previewsEnabled(buildChannel: string, viteDev: boolean): boolean {
@@ -110,11 +115,20 @@ export function parsePreviewMode(value: string | null): PreviewMode | null {
     case "logitech-legacy": return "logitech-legacy";
     case "steelseries-gen2": return "steelseries-gen2";
     case "incott": return "incott";
+    case "angry-miao-infinity":
+    case "am30":
+    case "angry-miao-infinity-100": return "angry-miao-infinity-100";
+    case "am35":
+    case "angry-miao-infinity-97": return "angry-miao-infinity-97";
+    case "am30r2":
+    case "angry-miao-infinity-100r2": return "angry-miao-infinity-100r2";
     case "arbiter-polar-65-pro": return "arbiter-polar-65-pro";
     case "arbiter-polar-65": return "arbiter-polar-65";
     case "glorious-gmmk2-65-iso": return "glorious-gmmk2-65-iso";
     case "glorious-gmmk3-he-75": return "glorious-gmmk3-he-75";
     case "mchose-ace68-air": return "mchose-ace68-air";
+    case "redragon-k721wrb": return "redragon-k721wrb";
+    case "asus-mini": return "asus-mini";
     default: return null;
   }
 }

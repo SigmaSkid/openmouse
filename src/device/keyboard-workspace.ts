@@ -1,6 +1,6 @@
 import type { ArbiterCommand, ArbiterWorkspace } from './arbiter-workspace.ts';
 import type { GloriousCommand, GloriousWorkspace } from './glorious-workspace.ts';
-import type { M484Command } from './m484-keyboard.ts';
+import type { M484Command } from './redragon-keyboard.ts';
 import type { MchoseCommand, MchoseWorkspace } from './mchose-workspace.ts';
 import type { WuqueGlobalState, WuqueKeyState, WuqueLightingState } from '@openmouse/keyboard-protocol/drivers';
 import type { KeyboardStatus } from '@openmouse/keyboard-protocol/drivers';
@@ -24,7 +24,7 @@ export interface KeyboardWorkspace {
   wooting?: KeyboardStatus | null;
   /** Status returned by a Razer, Logitech or SteelSeries keyboard. */
   vendorStatus?: KeyboardStatus | null;
-  /** Last explicitly read global M484 anti-shake register. */
+  /** Verified global M484 sensor stability setting. */
   m484AntiShake?: number | null;
   logitechOnboard?: LogitechOnboardMemory;
   razerGameModeLed?: boolean | null;

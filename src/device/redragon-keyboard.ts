@@ -1,6 +1,6 @@
 import type { KeyboardStatus } from "@openmouse/keyboard-protocol/drivers";
-import type { M484KeyPatch, M484LightingPatch, M484SettingsBackup, M484TravelSample, M484ManagedKeymap, M484CalibrationReport, M484Configuration, M484DeadZoneProbe } from "@openmouse/keyboard-protocol/m484";
-import { M484HidClient } from "@openmouse/keyboard-protocol/drivers/m484/hid";
+import type { M484KeyPatch, M484LightingPatch, M484SettingsBackup, M484TravelSample, M484ManagedKeymap, M484RawHallRow, M484CalibrationReport, M484Configuration, M484DeadZoneProbe } from "@openmouse/keyboard-protocol/redragon";
+import { RedragonM484HidClient } from "@openmouse/keyboard-protocol/drivers/redragon/hid";
 import type { KeyboardClient } from "./keyboard-client.ts";
 import type { KeyboardCommand, KeyboardWorkspace } from "./keyboard-workspace.ts";
 import type { KeyboardIdentityView } from "./types.ts";
@@ -16,31 +16,31 @@ export interface M484CalibrationOutcome {
 export type M484Command =
   | { kind: "m484KeySettings"; indices: readonly number[]; patch: M484KeyPatch }
   | { kind: "m484Polling"; hz: number }
+  | { kind: "m484AntiShake"; value: number }
   | { kind: "m484Lighting"; patch: M484LightingPatch }
   | { kind: "m484RestoreSettings"; backup: M484SettingsBackup }
   | { kind: "m484ManagedKeymap"; image: M484ManagedKeymap; authorization: "replace-both-maps-and-banks" | "replace-with-experimental-rapid-switch" }
-  | { kind: "m484AntiShakeRead" }
-  | { kind: "m484AntiShakeWrite"; value: number; authorization: "experimental-anti-shake" }
   | { kind: "m484ProbeDeadZones"; authorization: "experimental-dead-zone-query"; onResult: (result: M484DeadZoneProbe) => void }
   | { kind: "m484CalibrateAll"; authorization: "experimental-all-key-calibration"; signal: AbortSignal;
       listener: (report: M484CalibrationReport) => void; onResult: (result: M484CalibrationOutcome) => void }
+  | { kind: "m484RawHall"; signal: AbortSignal; listener: (row: M484RawHallRow) => void }
   | { kind: "m484Travel"; indices: readonly number[]; signal: AbortSignal; listener: (sample: M484TravelSample) => void };
 
-export class M484KeyboardClient implements KeyboardClient {
-  readonly family = "m484";
-  readonly brand = "M484";
-  readonly name = "M484";
+export class RedragonKeyboardClient implements KeyboardClient {
+  readonly family = "redragon";
+  readonly brand = "Redragon";
+  readonly name = "Redragon keyboard";
   readonly device: HIDDevice;
-  private readonly client: M484HidClient;
+  private readonly client: RedragonM484HidClient;
   private status: KeyboardStatus | null = null;
   private antiShake: number | null = null;
 
   constructor(device: HIDDevice) {
     this.device = device;
-    this.client = new M484HidClient(device);
+    this.client = new RedragonM484HidClient(device);
   }
 
-  static isSupported(device: HIDDevice): boolean { return M484HidClient.isCandidate(device); }
+  static isSupported(device: HIDDevice): boolean { return RedragonM484HidClient.isCandidate(device); }
   get faulted(): boolean { return this.client.faulted; }
   open(): Promise<void> { return this.client.open(); }
   close(): Promise<void> { return this.client.close(); }
@@ -54,18 +54,15 @@ export class M484KeyboardClient implements KeyboardClient {
   }
 
   recoveredWorkspace(): Partial<KeyboardWorkspace> {
-    return { vendorStatus: this.faulted ? null : this.status, m484AntiShake: this.antiShake };
+    return { vendorStatus: this.faulted ? null : this.status, m484AntiShake: this.faulted ? null : this.antiShake };
   }
 
   async command(command: KeyboardCommand): Promise<Partial<KeyboardWorkspace>> {
     if (command.kind === "refresh") {
-      this.status = await this.client.readStatus();
       this.antiShake = null;
-      return { vendorStatus: this.status, m484AntiShake: null };
-    }
-    if (command.kind === "m484Travel") {
-      await this.client.monitorTravel(command.indices, command.signal, command.listener);
-      return {};
+      this.status = await this.client.readStatus();
+      if (this.status.m484?.writable) this.antiShake = await this.client.readAntiShake();
+      return { vendorStatus: this.status, m484AntiShake: this.antiShake };
     }
     if (command.kind === "m484ProbeDeadZones") {
       if (!this.status?.m484?.writable) throw new Error("M484 probe requires the verified firmware.");
@@ -101,9 +98,16 @@ export class M484KeyboardClient implements KeyboardClient {
         throw error;
       }
     }
+    if (command.kind === "m484RawHall") {
+      await this.client.monitorRawHall(command.signal, command.listener);
+      return {};
+    }
+    if (command.kind === "m484Travel") {
+      await this.client.monitorTravel(command.indices, command.signal, command.listener);
+      return {};
+    }
     if (command.kind !== "m484KeySettings" && command.kind !== "m484Lighting" && command.kind !== "m484Polling"
-      && command.kind !== "m484RestoreSettings" && command.kind !== "m484ManagedKeymap"
-      && command.kind !== "m484AntiShakeRead" && command.kind !== "m484AntiShakeWrite") {
+      && command.kind !== "m484RestoreSettings" && command.kind !== "m484ManagedKeymap" && command.kind !== "m484AntiShake") {
       throw new Error("This command is not supported by the M484 keyboard.");
     }
     const status = this.status;
@@ -112,12 +116,10 @@ export class M484KeyboardClient implements KeyboardClient {
 
     let configuration = state.configuration;
     try {
-      if (command.kind === "m484AntiShakeRead" || command.kind === "m484AntiShakeWrite") {
-        this.antiShake = command.kind === "m484AntiShakeRead" ? await this.client.readAntiShake()
-          : await this.client.setAntiShake(command.value, command.authorization);
+      if (command.kind === "m484AntiShake") {
+        this.antiShake = await this.client.setAntiShake(command.value);
         return { m484AntiShake: this.antiShake };
-      }
-      if (command.kind === "m484KeySettings") {
+      } else if (command.kind === "m484KeySettings") {
         const settings = await this.client.updateKeysSettings(command.indices, command.patch);
         const replacements = new Map(settings.map(key => [key.index, key]));
         configuration = { ...configuration, keys: configuration.keys.map(key => replacements.get(key.index) ?? key) };
@@ -132,8 +134,10 @@ export class M484KeyboardClient implements KeyboardClient {
         configuration = await this.client.restoreSettings(command.backup);
       }
     } catch (error) {
-      this.antiShake = null;
       this.status = this.client.faulted ? null : await this.client.readStatus().catch(() => null);
+      this.antiShake = this.status?.m484?.writable
+        ? await this.client.readAntiShake().catch(() => null) : null;
+      if (this.client.faulted) this.status = null;
       throw error;
     }
     this.status = { ...status, m484: { ...state, configuration } };

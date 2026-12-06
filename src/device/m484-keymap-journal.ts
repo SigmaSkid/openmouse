@@ -1,4 +1,4 @@
-import { parseM484ManagedKeymap, type M484Identity, type M484ManagedKeymap } from "@openmouse/keyboard-protocol/m484";
+import { parseM484ManagedKeymap, type M484Identity, type M484ManagedKeymap } from "@openmouse/keyboard-protocol/redragon";
 
 export interface M484KeymapJournal {
   status: "pending" | "submitted";
@@ -7,6 +7,19 @@ export interface M484KeymapJournal {
 }
 
 type KeymapStorage = Pick<Storage, "getItem" | "setItem">;
+
+const previewJournals = new WeakMap<object, KeymapStorage>();
+
+/** Preview sessions get isolated ephemeral journals, including across tab changes. */
+export function m484PreviewJournalStorage(session: object): KeymapStorage {
+  let storage = previewJournals.get(session);
+  if (!storage) {
+    const values = new Map<string, string>();
+    storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); } };
+    previewJournals.set(session, storage);
+  }
+  return storage;
+}
 
 // This firmware reports no serial. Storage is model/build scoped, not a device identity.
 function storageKey(identity: M484Identity): string {

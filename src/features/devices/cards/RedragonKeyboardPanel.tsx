@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useSessionCapture } from "../../../shared/use-session-capture";
 import type { KeyboardStatus } from "@openmouse/keyboard-protocol/drivers";
-import { isM484WritableTriggerMode, m484TriggerRanges, m484WritablePollingRates, M484_TRIGGER_MODE, type M484KeyPatch, type M484TravelSample } from "@openmouse/keyboard-protocol/m484";
+import { isM484WritableTriggerMode, m484TriggerRanges, m484WritablePollingRates, M484_TRIGGER_MODE, type M484KeyPatch, type M484TravelSample } from "@openmouse/keyboard-protocol/redragon";
 import * as control from "../../../device/controller";
 import type { ControlSnapshot } from "../../../device/types";
 import { displayText, t, tp } from "../../../i18n/index";
 import { RateSlider, StepperSlider, SwitchRow } from "../../../shared/ui";
 import type { InterfaceLocale } from "../../settings/interface-preferences";
+import { M484CalibrationAuditCard } from "./M484CalibrationAuditCard";
 import { M484DeadZoneProbeCard } from "./M484DeadZoneProbeCard";
 import { M484NativeCalibrationCard } from "./M484NativeCalibrationCard";
-import { M484CalibrationAuditCard } from "./M484CalibrationAuditCard";
-import { M484AntiShakeCard } from "./M484AntiShakeCard";
 import { M484BackupCard } from "./M484BackupCard";
 import { M484LightingCard } from "./M484LightingCard";
 import { m484KeyThresholds } from "./m484-key-display";
-import { M484KeyDeck, M484KeymapCard, type M484KeyAnnotation } from "./M484KeymapCard";
+import { M484KeymapCard } from "./M484KeymapCard";
+import { M484KeyDeck, type M484KeyAnnotation } from "./M484KeyDeck";
 
 type M484State = NonNullable<KeyboardStatus["m484"]>;
 type KeySettings = M484State["configuration"]["keys"][number];
@@ -77,7 +78,6 @@ function TravelMonitor({ locale, indices, state, disabled }: {
   state: M484State;
   disabled: boolean;
 }): ReactNode {
-  const operation = useRef<AbortController | null>(null);
   const [watching, setWatching] = useState(false);
   const [samples, setSamples] = useState<readonly M484TravelSample[]>([]);
   const pending = useRef(new Map<number, M484TravelSample>());
@@ -88,16 +88,7 @@ function TravelMonitor({ locale, indices, state, disabled }: {
     frame.current = null;
   };
   const session = control.keyboardSession();
-  useEffect(() => {
-    const stop = () => operation.current?.abort();
-    window.addEventListener("pagehide", stop);
-    return () => {
-      window.removeEventListener("pagehide", stop);
-      stop();
-      clear();
-      operation.current = null;
-    };
-  }, [session]);
+  const operation = useSessionCapture<AbortController>(session, capture => capture.abort(), clear);
   const { stepMm, maximumSteps } = state.configuration.travelLimits;
   const format = new Intl.NumberFormat(locale, { style: "unit", unit: "millimeter", maximumFractionDigits: 3 });
 
@@ -135,7 +126,7 @@ function TravelMonitor({ locale, indices, state, disabled }: {
   return (
     <div className="keyboard-fields">
       <div className="setting-heading"><h3>{t(locale, "kb.keychronLive")}</h3></div>
-      {watching && !samples.length ? <output>{t(locale, "magnetic.waitingTravel")}</output> : null}
+      {watching && !samples.length ? <output>{t(locale, "kb.m484.waitingTravel")}</output> : null}
       {samples.map(sample => {
         const name = state.model.layout.keys.find(key => key.index === sample.index)?.label;
         return (
@@ -153,7 +144,23 @@ function TravelMonitor({ locale, indices, state, disabled }: {
   );
 }
 
-export function M484KeyboardPanel({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
+// Device names are not session identities. Remount all local editors and
+// diagnostics when reconnecting or switching between identical keyboards.
+const sessionKeys = new WeakMap<object, number>();
+let nextSessionKey = 0;
+
+export function RedragonKeyboardPanel({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
+  const session = control.keyboardSession();
+  if (typeof session !== "object" || session === null) return null;
+  let key = sessionKeys.get(session);
+  if (key === undefined) {
+    key = ++nextSessionKey;
+    sessionKeys.set(session, key);
+  }
+  return <M484SessionPanel key={key} snapshot={snapshot} />;
+}
+
+function M484SessionPanel({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
   const [selectedIndices, setSelectedIndices] = useState<readonly number[] | null>(null);
   const keyboard = snapshot.keyboard;
   if (!keyboard) return null;
@@ -220,7 +227,15 @@ export function M484KeyboardPanel({ snapshot }: { snapshot: ControlSnapshot }): 
             : <><div className="setting-heading"><h2>{t(locale, "kb.pollingRate")}</h2></div>
                 <output>{`${config.pollingRateHz} Hz`}</output></>}
         </article> : null}
-        {state?.writable ? <M484AntiShakeCard locale={locale} session={session} value={keyboard.workspace.m484AntiShake ?? null} disabled={disabled} /> : null}
+        {state?.writable && keyboard.workspace.m484AntiShake != null
+          && keyboard.workspace.m484AntiShake >= 0 && keyboard.workspace.m484AntiShake <= 7
+          ? <article className="setting-card keyboard-workspace-card">
+            <StepperSlider id="m484-anti-shake" label={t(locale, "kb.m484.antiShake")}
+              value={keyboard.workspace.m484AntiShake} min={0} max={7} step={1}
+              scale={["0", "", "7"]} formatValue={String} disabled={disabled}
+              onCommit={async value => { await control.runKeyboardCommand({ kind: "m484AntiShake", value }, session); }} />
+            <p className="setting-note">{t(locale, "kb.m484.antiShakeHint")}</p>
+          </article> : null}
         <article className="setting-card keyboard-workspace-card">
           <div className="setting-heading"><h2>{t(locale, "kb.keychronTravel")}</h2></div>
           <M484KeyDeck layout={layout} label={t(locale, "kb.keychronKeys")} selected={selectedIds} disabled={disabled} select={pick} annotations={annotations} />
@@ -237,9 +252,11 @@ export function M484KeyboardPanel({ snapshot }: { snapshot: ControlSnapshot }): 
           {anchor && state?.writable ? <TravelMonitor key={[...selectedIds].join(",")} locale={locale}
             indices={selected.map(key => key.index)} state={state} disabled={disabled} /> : null}
         </article>
-        {state?.writable ? <M484DeadZoneProbeCard identity={state.identity} locale={locale} session={session} disabled={disabled} /> : null}
-        {state?.writable ? <M484NativeCalibrationCard state={state} locale={locale} session={session} disabled={disabled} /> : null}
-        {state?.writable ? <M484CalibrationAuditCard state={state} locale={locale} session={session} disabled={disabled} antiShake={keyboard.workspace.m484AntiShake ?? null} /> : null}
+      </> : null}
+      {workspaceTab === "advanced" && state?.writable ? <>
+        {!control.isM484PreviewSession(session) ? <M484DeadZoneProbeCard identity={state.identity} locale={locale} session={session} disabled={disabled} /> : null}
+        <M484NativeCalibrationCard state={state} locale={locale} session={session} disabled={disabled} />
+        <M484CalibrationAuditCard state={state} locale={locale} session={session} disabled={disabled} />
       </> : null}
       {workspaceTab === "buttons" && state ? <M484KeymapCard identity={state.identity} fnMask={state.configuration.fnMask} advertisedRs={state.configuration.capabilities.advertisedRs} locale={locale} disabled={disabled || !state.writable} session={session} /> : null}
       {workspaceTab === "lighting" && state

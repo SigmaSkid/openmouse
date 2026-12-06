@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { REDRAGON_K721WRB_LAYOUT } from "@openmouse/keyboard-protocol/m484";
+import { REDRAGON_K721WRB_LAYOUT } from "@openmouse/keyboard-protocol/redragon";
 import { configureM484AnalogFromPanel } from "../../device/controller";
 import { displayText, t } from "../../i18n/index";
 import type { InterfaceLocale } from "../settings/interface-preferences";

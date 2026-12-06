@@ -1,16 +1,16 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { M484_MACRO_EVENT_LIMIT, REDRAGON_K721WRB_LAYOUT, type M484ManagedAssignment, type M484MacroEvent } from "@openmouse/keyboard-protocol/m484";
+import { appendTimedMacroEvent } from "../../../shared/macro-timing.ts";
+import { M484_MACRO_EVENT_LIMIT, type M484ManagedAssignment, type M484MacroEvent } from "@openmouse/keyboard-protocol/redragon";
 import { t, type I18nKey } from "../../../i18n/index";
 import { OptionMenu } from "../../../shared/ui";
 import type { InterfaceLocale } from "../../settings/interface-preferences";
 import { M484DksEditor } from "./M484DksEditor";
+import { m484KeyboardUsages } from "./m484-assignment-picker";
 
 type Special = Extract<M484ManagedAssignment, { kind: "macro" | "mt" | "dks" | "tgl" }>;
 type Kind = Special["kind"];
 const keys = [
-  ...REDRAGON_K721WRB_LAYOUT.keys.flatMap(key => key.factoryUsage === null ? []
-    : [{ value: key.factoryUsage, label: key.label, code: key.code }]),
-  ...Array.from({ length: 12 }, (_, i) => ({ value: 0x68 + i, label: `F${13+i}`, code: `F${13+i}` })),
+  ...m484KeyboardUsages,
   { value: 0xe7, label: "R-Win", code: "MetaRight" },
 ];
 export const M484_SPECIAL_LABELS: Record<Kind, I18nKey> = {
@@ -55,8 +55,7 @@ export function M484SpecialEditor({ existing, disabled, locale, stage }: {
   );
   const stop = () => {
     setRecording(false);
-    if (buffer.current.length) update({ kind: "macro", events: buffer.current.map((event, i, all) =>
-      i === all.length - 1 ? { ...event, delayMs: 0 } : event) });
+    if (buffer.current.length) update({ kind: "macro", events: buffer.current });
   };
   const capture = (event: KeyboardEvent<HTMLButtonElement>, pressed: boolean) => {
     if (!recording) return;
@@ -70,11 +69,9 @@ export function M484SpecialEditor({ existing, disabled, locale, stage }: {
     if ((latest?.pressed ?? false) === pressed) return;
     if (events.length === M484_MACRO_EVENT_LIMIT) return;
     const now = performance.now();
-    const previous = events[events.length - 1];
-    if (previous) previous.delayMs = Math.min(65535, Math.max(0, Math.round(now - lastTime.current)));
+    buffer.current = appendTimedMacroEvent(events, { usage, pressed, delayMs: 0 }, now - lastTime.current);
     lastTime.current = now;
-    events.push({ usage, pressed, delayMs: 0 });
-    update({ kind: "macro", events: events.map(item => ({ ...item })) });
+    update({ kind: "macro", events: buffer.current });
   };
   return <div className="keyboard-fields">
     <label htmlFor="m484-special-kind">{t(locale, "kb.m484.specialKind")}</label>
@@ -83,7 +80,7 @@ export function M484SpecialEditor({ existing, disabled, locale, stage }: {
       disabled={disabled || recording} onChange={kind => update(initial(kind))} />
     {value.kind === "mt" ? <>
       {keyMenu("m484-mt-tap", "kb.m484.tapKey", value.tapUsage, tapUsage => update({ ...value, tapUsage }))}
-      {keyMenu("m484-mt-hold", "kb.m484.holdKey", value.holdUsage, holdUsage => update({ ...value, holdUsage }))}
+      {keyMenu("m484-mt-hold", "kb.viaMacroTypeDown", value.holdUsage, holdUsage => update({ ...value, holdUsage }))}
       {numberField("m484-mt-time", "kb.m484.holdTime", value.holdMs, 10, 2550, 10, holdMs => update({ ...value, holdMs }))}
     </> : null}
     {value.kind === "tgl" ? <>
@@ -103,7 +100,7 @@ export function M484SpecialEditor({ existing, disabled, locale, stage }: {
           onBlur={() => { if (recording) stop(); }}>{t(locale, recording ? "kb.glStopRecording" : "kb.glRecord")}</button>
         <button type="button" className="om-btn is-sm" disabled={disabled || recording || value.events.length > M484_MACRO_EVENT_LIMIT - 2}
           onClick={() => update({ kind: "macro", events: [...value.events, { usage: 4, pressed: true, delayMs: 50 }, { usage: 4, pressed: false, delayMs: 0 }] })}>
-          {t(locale, "kb.m484.macroAddTap")}
+          {t(locale, "kb.m484.addTap")}
         </button>
         <button type="button" className="om-btn is-sm" disabled={disabled || recording} onClick={() => update({ kind: "macro", events: [] })}>{t(locale, "kb.glClear")}</button>
         <output>{value.events.length} / {M484_MACRO_EVENT_LIMIT}</output>
@@ -114,7 +111,7 @@ export function M484SpecialEditor({ existing, disabled, locale, stage }: {
           {keyMenu(`m484-macro-key-${i}`, "kb.m484.tapKey", event.usage, usage => edit({ usage }))}
           <label htmlFor={`m484-macro-type-${i}`}>{t(locale, "kb.m484.macroEvent")}</label>
           <OptionMenu id={`m484-macro-type-${i}`} ariaLabel={t(locale, "kb.m484.macroEvent")} value={event.pressed ? 1 : 0}
-            options={[{ value: 1, label: t(locale, "kb.m484.keyDown") }, { value: 0, label: t(locale, "kb.m484.keyUp") }]}
+            options={[{ value: 1, label: t(locale, "macro.stepDown") }, { value: 0, label: t(locale, "macro.stepUp") }]}
             disabled={disabled || recording} onChange={pressed => edit({ pressed: pressed === 1 })} />
           {numberField(`m484-macro-delay-${i}`, "kb.m484.delayAfter", event.delayMs, 0, i === value.events.length - 1 ? 0 : 65535, 1, delayMs => edit({ delayMs }))}
           <button type="button" className="om-btn is-sm" disabled={disabled || recording}
