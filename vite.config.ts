@@ -34,6 +34,28 @@ const buildId = buildChannel === "beta" ? betaBuildVersion() : "";
 
 export default defineConfig({
   plugins: [sites(), pwa(packageVersion.version), devFeedback()],
+  // Local development bench only. The bridge authenticates every POST with
+  // its random token. Only same-origin requests from the local dev page may
+  // have their Origin rewritten; other requests are rejected by the bridge.
+  server: {
+    proxy: {
+      "/__m484_analog": {
+        target: "http://127.0.0.1:8765",
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/__m484_analog/, ""),
+        configure: proxy => {
+          proxy.on("proxyReq", (out, req) => {
+            const origin = req.headers.origin;
+            const host = req.headers.host;
+            if (req.method === "POST" && typeof origin === "string"
+              && (host === "localhost:5173" || host === "127.0.0.1:5173")
+              && origin === "http://" + host) out.setHeader("Origin", "http://127.0.0.1:8765");
+            else out.removeHeader("Origin");
+          });
+        },
+      },
+    },
+  },
   resolve: {
     // Prefix aliases, so react-dom/client and react/jsx-runtime follow too.
     alias: {
