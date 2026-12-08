@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./platform/analytics";
 import "./styles/index.css";
 import { App } from "./app/App";
+import { captureNativeControllerHid } from "./features/controllers/native-hid";
 import { UnsupportedNotice } from "./app/UnsupportedNotice";
 import { installBridgeHid, isBridgeHidActive } from "./features/bridge/bridge-hid";
 import {
@@ -55,6 +56,7 @@ function Root(): ReactNode {
 }
 
 const root = createRoot(controlApp);
+captureNativeControllerHid();
 // Prefer Bridge when it is installed: native HID can reach protected mouse
 // collections that Chrome 153+ correctly withholds from WebHID. If Bridge is
 // absent, installation falls back to the browser's own WebHID implementation.

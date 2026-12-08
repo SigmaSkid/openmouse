@@ -9,6 +9,7 @@
     "jsx": "react-jsx",
     "jsxImportSource": "preact/compat",
     "paths": {
+      "@openmouse/controller-protocol/8bitdo": ["../controller-protocol/dist/8bitdo/index.d.ts"],
       "react": ["./node_modules/preact/compat"],
       "react-dom": ["./node_modules/preact/compat"],
       "react-dom/client": ["./node_modules/preact/compat/client"],

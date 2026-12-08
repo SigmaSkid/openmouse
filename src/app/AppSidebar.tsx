@@ -21,7 +21,7 @@ import { useUiLocale } from "../shared/ui-locale";
 
 export const OPENMOUSE_URL = "https://openmouse.app/";
 
-export type DesktopPage = "home" | "dashboard" | "hardware-test" | "games" | "settings";
+export type DesktopPage = "home" | "dashboard" | "hardware-test" | "games" | "settings" | "controllers";
 
 const NavItem = memo(function NavItem({
   icon: Icon,
@@ -172,6 +172,7 @@ export function AppSidebar({
   const devices = snapshot.devices;
   const goHome = useCallback(() => onNavigate("home"), [onNavigate]);
   const goHardwareTest = useCallback(() => onNavigate("hardware-test"), [onNavigate]);
+  const goControllers = useCallback(() => onNavigate("controllers"), [onNavigate]);
   const goGames = useCallback(() => onNavigate("games"), [onNavigate]);
   const goSettings = useCallback(() => onNavigate("settings"), [onNavigate]);
 
@@ -203,6 +204,13 @@ export function AppSidebar({
           label={t(locale, "nav.devices")}
           active={page === "home" || page === "dashboard"}
           onClick={goHome}
+          collapsed={collapsed}
+        />
+        <NavItem
+          icon={Gamepad2}
+          label={displayText(locale, "Controllers")}
+          active={page === "controllers"}
+          onClick={goControllers}
           collapsed={collapsed}
         />
         <NavItem

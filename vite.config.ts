@@ -37,6 +37,8 @@ export default defineConfig({
   resolve: {
     // Prefix aliases, so react-dom/client and react/jsx-runtime follow too.
     alias: {
+      // Local development branch: use the sibling protocol fork, never a published build.
+      "@openmouse/controller-protocol/8bitdo": resolve(rootDir, "../controller-protocol/dist/8bitdo/index.js"),
       react: "preact/compat",
       "react-dom": "preact/compat",
     },

@@ -1,0 +1,16 @@
+.om-controller-page {display:grid;gap:var(--panel-gap);align-content:start}
+.om-controller-page .setting-card {display:grid;gap:12px;min-width:0}
+.om-controller-device,.om-controller-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.om-controller-device svg {color:var(--accent)}
+.om-controller-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.om-controller-grid.two {grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.om-controller-field {display:grid;gap:5px;color:var(--text-2);min-width:0}
+.om-controller-page input {background:var(--well);color:var(--text-1);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:6px;max-width:100%}
+.om-controller-page input[type=number] {width:76px}
+.om-controller-range,.om-controller-macro-step {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.om-controller-macro {display:grid;gap:8px;border-top:1px solid var(--line-2);padding-top:10px}
+.om-controller-warning {border-inline-start:3px solid var(--warn);padding:8px 12px;color:var(--warn);background:var(--surface-1)}
+.om-controller-stick {width:120px;height:120px;position:relative;border:1px solid var(--line-3);border-radius:50%;background:linear-gradient(transparent 49%,var(--line-2) 50%,transparent 51%),linear-gradient(90deg,transparent 49%,var(--line-2) 50%,transparent 51%)}
+.om-controller-stick i {position:absolute;width:10px;height:10px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%)}
+.om-controller-page progress {display:block;width:100%;accent-color:var(--accent)}
+.om-controller-save {position:sticky;bottom:0;z-index:5;background:var(--solid-1)}

@@ -20,6 +20,7 @@ import { AsciiField } from "../shared/AsciiField";
 // Secondary pages and dialogs load on demand: the control panel's first paint
 // is the device view, so nothing behind a tab or a button belongs in the
 // initial bundle. Each boundary below removed its module from main.js.
+const ControllerPage = lazy(() => import("../features/controllers/ControllerPage").then(m => ({ default: m.ControllerPage })));
 const InterfaceSettings = lazy(() =>
   import("../features/settings/InterfaceSettings").then((m) => ({ default: m.InterfaceSettings })));
 const HardwareTestPage = lazy(() =>
@@ -52,6 +53,8 @@ export function App(): ReactNode {
   const [shareProfileOpen, setShareProfileOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [page, setPage] = useState<DesktopPage>("home");
+  const [controllerVisited, setControllerVisited] = useState(false);
+  const [controllerActive, setControllerActive] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const { preferences, status } = snapshot;
   const locale = preferences.locale;
@@ -60,7 +63,9 @@ export function App(): ReactNode {
   const showingSettings = page === "settings" || snapshot.interfaceSettingsOpen;
   const resolvedPage: DesktopPage = showingSettings
     ? "settings"
-    : page === "hardware-test"
+    : page === "controllers"
+      ? "controllers"
+      : page === "hardware-test"
       ? "hardware-test"
       : showingGames
         ? "games"
@@ -138,7 +143,11 @@ export function App(): ReactNode {
       return;
     }
     control.closeInterfaceSettings();
-    if (next === "dashboard") {
+    if (next === "controllers") {
+      control.showDeviceList();
+      setControllerVisited(true);
+      setPage("controllers");
+    } else if (next === "dashboard") {
       void control.showDeviceDashboard();
       setPage("dashboard");
     } else if (next === "hardware-test") {
@@ -191,8 +200,19 @@ export function App(): ReactNode {
         <BridgeManualUpdate locale={locale} />
         <NewsBanner locale={locale} />
         <div className="om-content full-desktop-content" ref={panel}>
+          {controllerActive && resolvedPage !== "controllers" ? (
+            <div className="setting-card" role="status">
+              Controller configuration mode is still active.{" "}
+              <button className="om-btn" type="button" onClick={() => navigate("controllers")}>Return to controller settings</button>
+            </div>
+          ) : null}
+          {controllerVisited ? (
+            <div hidden={resolvedPage !== "controllers"} style={resolvedPage !== "controllers" ? { display: "none" } : undefined}>
+              <Suspense fallback={null}><ControllerPage onActiveChange={setControllerActive} visible={resolvedPage === "controllers"} /></Suspense>
+            </div>
+          ) : null}
           <Suspense fallback={null}>
-            {showingSettings ? (
+            {resolvedPage === "controllers" ? null : showingSettings ? (
               <InterfaceSettings snapshot={snapshot} />
             ) : page === "hardware-test" ? (
               <HardwareTestPage snapshot={snapshot} />
