@@ -48,6 +48,10 @@ export default defineConfig({
     __BUILD_CHANNEL__: JSON.stringify(buildChannel),
     __BUILD_ID__: JSON.stringify(buildId),
   },
+  server: {
+    // The local protocol package is outside the Vite project root.
+    fs: { allow: [rootDir, resolve(rootDir, "../controller-protocol/dist")] },
+  },
   build: {
     rollupOptions: {
       input: {

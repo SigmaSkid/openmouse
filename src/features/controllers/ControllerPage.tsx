@@ -7,6 +7,7 @@ import {
 } from "@openmouse/controller-protocol/8bitdo";
 import { OptionMenu, Segmented, SwitchRow } from "../../shared/ui";
 import { ultimateWorkspace as workspace } from "./ultimate-bt-workspace";
+import { supportedPads } from "./ultimate-bt-connection";
 import "./controller-page.css";
 const sides=["left","right"] as const;
 const outputLabels:Partial<Record<UltimateBtBasicOutput,string>>={none:"Disabled",plus:"Start",minus:"Back",L:"LB",R:"RB",ZL:"LT",ZR:"RT",L3:"LS click",R3:"RS click"};
@@ -46,7 +47,15 @@ export function ControllerPage({onActiveChange,visible}:{onActiveChange:(active:
   const [error,setError]=useState("");
   useEffect(()=>{workspace.initialize();setState(workspace.state);return workspace.subscribe(()=>setState(workspace.state));},[]);
   useEffect(()=>{onActiveChange(state.active);},[state.active,onActiveChange]);
-  useEffect(()=>{if(!visible)void workspace.stopTest();},[visible]);
+  useEffect(()=>{
+    if(!visible){void workspace.stopTest();return;}
+    // Chromium exposes gamepads only after physical input. Poll silently
+    // while this workspace is visible; no permanent discovery prompt.
+    let frame=0;
+    const poll=()=>{try{supportedPads();}catch{/* Connect reports unsupported browsers. */}frame=requestAnimationFrame(poll);};
+    frame=requestAnimationFrame(poll);
+    return()=>cancelAnimationFrame(frame);
+  },[visible]);
   useEffect(()=>{setEdits([]);setError("");setSlot(state.snapshot?.activeProfile??0);},[state.snapshot]);
   const snapshot=state.snapshot;
   let preview=snapshot;
