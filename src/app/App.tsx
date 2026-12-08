@@ -16,6 +16,8 @@ import { useControl } from "./useControl";
 import { setSoundsEnabled } from "../platform/sound-manager";
 import { UiLocaleContext } from "../shared/ui-locale";
 import { AsciiField } from "../shared/AsciiField";
+import { nativeControllerHid } from "../features/controllers/native-hid";
+import { rememberedController, rememberController, type ControllerDeviceActions } from "../features/controllers/device-entry";
 
 // Secondary pages and dialogs load on demand: the control panel's first paint
 // is the device view, so nothing behind a tab or a button belongs in the
@@ -55,6 +57,8 @@ export function App(): ReactNode {
   const [page, setPage] = useState<DesktopPage>("home");
   const [controllerVisited, setControllerVisited] = useState(false);
   const [controllerActive, setControllerActive] = useState(false);
+  const [controllerConnected, setControllerConnected] = useState(false);
+  const [controllerAdded, setControllerAdded] = useState(rememberedController);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const { preferences, status } = snapshot;
   const locale = preferences.locale;
@@ -162,6 +166,52 @@ export function App(): ReactNode {
     }
   }, []);
 
+  const openController = useCallback((): void => {
+    control.closeInterfaceSettings();
+    control.showDeviceList();
+    setControllerVisited(true);
+    setPage("controllers");
+    // Selecting Add Device or the saved device is an explicit user action.
+    // The device-specific confirmation still precedes every rumble handshake.
+    void import("../features/controllers/ultimate-bt-workspace").then(({ ultimateWorkspace }) => {
+      ultimateWorkspace.initialize();
+      if (!ultimateWorkspace.state.active && !ultimateWorkspace.state.busy) void ultimateWorkspace.connect();
+    });
+  }, []);
+
+  const onControllerConnection = useCallback((connected: boolean): void => {
+    setControllerConnected(connected);
+    if (connected) {
+      rememberController(true);
+      setControllerAdded(true);
+    }
+  }, []);
+
+  const removeController = useCallback((): void => {
+    // Removing a saved entry must never silently abandon a live session.
+    if (controllerActive) return;
+    rememberController(false);
+    setControllerAdded(false);
+    setControllerVisited(false);
+    setPage("home");
+  }, [controllerActive]);
+
+  const controllerDevices: ControllerDeviceActions = {
+    available: !!nativeControllerHid() && !!navigator.getGamepads,
+    entry: controllerAdded || controllerActive ? {
+      index: "ultimate-bt",
+      kind: "controller",
+      name: "8BitDo Ultimate Bluetooth",
+      connected: controllerConnected,
+      selected: resolvedPage === "controllers",
+      canForget: !controllerActive,
+      transport: "webhid",
+    } : undefined,
+    add: openController,
+    open: openController,
+    remove: removeController,
+  };
+
   const openDevice = useCallback((index: number): void => {
     control.closeInterfaceSettings();
     setPage("home");
@@ -194,6 +244,7 @@ export function App(): ReactNode {
         onNavigate={navigate}
         onOpenWhatsNew={openWhatsNew}
         onOpenDevice={openDevice}
+        controllerDevices={controllerDevices}
       />
 
       <main className="om-main full-desktop-main">
@@ -208,7 +259,7 @@ export function App(): ReactNode {
           ) : null}
           {controllerVisited ? (
             <div hidden={resolvedPage !== "controllers"} style={resolvedPage !== "controllers" ? { display: "none" } : undefined}>
-              <Suspense fallback={null}><ControllerPage onActiveChange={setControllerActive} visible={resolvedPage === "controllers"} /></Suspense>
+              <Suspense fallback={null}><ControllerPage onActiveChange={setControllerActive} onConnectionChange={onControllerConnection} visible={resolvedPage === "controllers"} /></Suspense>
             </div>
           ) : null}
           <Suspense fallback={null}>
@@ -223,6 +274,7 @@ export function App(): ReactNode {
                 snapshot={snapshot}
                 onOpenCapture={() => setCaptureOpen(true)}
                 onShareProfile={() => setShareProfileOpen(true)}
+                controllerDevices={controllerDevices}
               />
             )}
           </Suspense>

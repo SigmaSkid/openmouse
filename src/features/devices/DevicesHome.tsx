@@ -1,10 +1,12 @@
 import { displayText, t, tp } from "../../i18n/index";
-import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, Settings2, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gamepad2, MoreHorizontal, Plus, Settings2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import * as control from "../../device/controller";
-import type { ControlSnapshot, SidebarDevice } from "../../device/types";
+import type { ControlSnapshot } from "../../device/types";
+import type { ControllerDeviceActions, DeviceListEntry } from "../controllers/device-entry";
 import { deviceImage, deviceImageFilename, placeholderImage, showcaseDeviceImageUrls } from "../../shared/device-images";
 import { DeviceStats } from "./DeviceStats";
+import "../controllers/add-device.css";
 
 const SHOWCASE_IMAGES = showcaseDeviceImageUrls();
 const SHOWCASE_INTERVAL_MS = 3800;
@@ -40,7 +42,8 @@ function useConnect(snapshot: ControlSnapshot): { busy: boolean; disabled: boole
   };
 }
 
-function DeviceArt({ device }: { device: SidebarDevice }): ReactNode {
+function DeviceArt({ device }: { device: DeviceListEntry }): ReactNode {
+  if (device.kind === "controller") return <Gamepad2 size={100} strokeWidth={1.2} aria-hidden="true" />;
   const src = deviceImage({ vendorId: device.vendorId, productId: device.productId } as HIDDevice, device.name, device.kind);
   const file = deviceImageFilename(device.name);
   const portrait = file === "noir-m2-nex.png" || file === "noir-s1.png" || file === "noir-e1.png";
@@ -59,7 +62,7 @@ function DeviceArt({ device }: { device: SidebarDevice }): ReactNode {
   );
 }
 
-function DeviceMenu({ snapshot, device }: { snapshot: ControlSnapshot; device: SidebarDevice }): ReactNode {
+function DeviceMenu({ snapshot, device, onOpen, onRemove }: { snapshot: ControlSnapshot; device: DeviceListEntry; onOpen: () => void; onRemove: () => void | Promise<void> }): ReactNode {
   const locale = snapshot.preferences.locale;
   const [mode, setMode] = useState<"closed" | "menu" | "confirm">("closed");
   const [busy, setBusy] = useState(false);
@@ -87,7 +90,7 @@ function DeviceMenu({ snapshot, device }: { snapshot: ControlSnapshot; device: S
 
   const remove = (): void => {
     setBusy(true);
-    void control.removeAuthorizedDevice(device.index).finally(() => {
+    void Promise.resolve(onRemove()).finally(() => {
       setBusy(false);
       setMode("closed");
     });
@@ -108,7 +111,7 @@ function DeviceMenu({ snapshot, device }: { snapshot: ControlSnapshot; device: S
       </button>
       {mode === "menu" ? (
         <div className="om-device-menu-pop" role="menu">
-          <button type="button" role="menuitem" className="om-device-menu-item" onClick={() => void control.openDeviceOverview(device.index)}>
+          <button type="button" role="menuitem" className="om-device-menu-item" onClick={() => { setMode("closed"); onOpen(); }}>
             <Settings2 strokeWidth={1.8} aria-hidden="true" />
             {t(locale, "home.configure")}
           </button>
@@ -135,12 +138,16 @@ function DeviceMenu({ snapshot, device }: { snapshot: ControlSnapshot; device: S
   );
 }
 
-function DeviceBlock({ snapshot, device }: { snapshot: ControlSnapshot; device: SidebarDevice }): ReactNode {
+function DeviceBlock({ snapshot, device, controllerDevices }: { snapshot: ControlSnapshot; device: DeviceListEntry; controllerDevices?: ControllerDeviceActions }): ReactNode {
   const locale = snapshot.preferences.locale;
-  const live = device.selected && (snapshot.deviceStatus !== null || snapshot.keyboard !== null);
-  const status = live ? snapshot.deviceStatus : null;
-  const brand = status?.brand ?? null;
-  const open = (): void => void control.openDeviceOverview(device.index);
+  const live = device.kind === "controller" ? device.connected : device.selected && (snapshot.deviceStatus !== null || snapshot.keyboard !== null);
+  const status = device.kind !== "controller" && live ? snapshot.deviceStatus : null;
+  const brand = device.kind === "controller" ? "8BitDo" : status?.brand ?? null;
+  const open = (): void => {
+    if (device.kind === "controller") controllerDevices?.open();
+    else void control.openDeviceOverview(device.index);
+  };
+  const remove = (): void | Promise<void> => device.kind === "controller" ? controllerDevices?.remove() : control.removeAuthorizedDevice(device.index);
   return (
     <article className={`om-device-block${live ? " is-live" : ""}`}>
       <button
@@ -156,10 +163,10 @@ function DeviceBlock({ snapshot, device }: { snapshot: ControlSnapshot; device: 
         ) : (
           <span className="om-badge">{t(locale, "home.notConnected")}</span>
         )}
-        <DeviceMenu snapshot={snapshot} device={device} />
+        <DeviceMenu snapshot={snapshot} device={device} onOpen={open} onRemove={remove} />
       </header>
       <span className="om-device-block-meta">
-        {[brand, device.kind === "keyboard" ? t(locale, "home.keyboard") : t(locale, "home.mouse"), device.transport === "bridge" ? t(locale, "bridge.title") : null]
+        {[brand, device.kind === "controller" ? displayText(locale, "Controller") : device.kind === "keyboard" ? t(locale, "home.keyboard") : t(locale, "home.mouse"), device.transport === "bridge" ? t(locale, "bridge.title") : null]
           .filter(Boolean)
           .join(" · ")}
       </span>
@@ -178,9 +185,26 @@ function DeviceBlock({ snapshot, device }: { snapshot: ControlSnapshot; device: 
   );
 }
 
-function AddDeviceBlock({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
+function AddDeviceBlock({ snapshot, controllerDevices }: { snapshot: ControlSnapshot; controllerDevices?: ControllerDeviceActions }): ReactNode {
   const locale = snapshot.preferences.locale;
   const connect = useConnect(snapshot);
+  const [choosing, setChoosing] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const choose = () => {
+    if (!controllerDevices?.available) { connect.run(); return; }
+    setChoosing(true);
+    dialog.current?.showModal();
+  };
+  const closeChooser = () => { dialog.current?.close(); setChoosing(false); };
+  useEffect(() => {
+    if (!choosing) return;
+    // Chromium gamepad discovery requires interaction. No persistent prompt.
+    let frame = 0;
+    const poll = () => { try { navigator.getGamepads?.(); } catch {} frame = requestAnimationFrame(poll); };
+    frame = requestAnimationFrame(poll);
+    return () => cancelAnimationFrame(frame);
+  }, [choosing]);
   return (
     <article className="om-device-block is-add">
       <header className="om-device-block-top">
@@ -194,21 +218,30 @@ function AddDeviceBlock({ snapshot }: { snapshot: ControlSnapshot }): ReactNode 
         type="button"
         className={`om-btn${snapshot.devices.length === 0 ? " is-primary" : ""} om-device-block-action`}
         disabled={connect.disabled}
-        onClick={connect.run}
+        ref={addButton}
+        onClick={choose}
       >
         <Plus strokeWidth={2} aria-hidden="true" />
         {connect.busy ? t(locale, "conn.connecting") : t(locale, "conn.add")}
       </button>
+      {controllerDevices?.available ? <dialog ref={dialog} aria-labelledby="om-add-device-type" className="om-add-device-dialog"
+        onClose={() => { setChoosing(false); addButton.current?.focus(); }}>
+        <h2 id="om-add-device-type">{t(locale, "conn.add")}</h2>
+        <p className="om-meta">{displayText(locale, "Choose the device to add.")}</p>
+        <button type="button" className="om-btn" onClick={() => { closeChooser(); connect.run(); }}>{displayText(locale, "Mouse or keyboard")}</button>
+        <button type="button" className="om-btn" onClick={() => { closeChooser(); controllerDevices.add(); }}><Gamepad2 size={18}/>{displayText(locale, "8BitDo Ultimate Bluetooth")}</button>
+        <button type="button" className="om-btn is-ghost" onClick={closeChooser}>{t(locale, "common.cancel")}</button>
+      </dialog> : null}
     </article>
   );
 }
 
-function DeviceShelf({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
+function DeviceShelf({ snapshot, controllerDevices }: { snapshot: ControlSnapshot; controllerDevices?: ControllerDeviceActions }): ReactNode {
   const locale = snapshot.preferences.locale;
   const track = useRef<HTMLUListElement>(null);
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const [state, setState] = useState({ index: 0, overflow: false, start: true, end: true });
-  const devices = snapshot.devices;
+  const devices: DeviceListEntry[] = [...snapshot.devices, ...(controllerDevices?.entry ? [controllerDevices.entry] : [])];
   const count = devices.length + 1;
   const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
 
@@ -330,11 +363,11 @@ function DeviceShelf({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
       >
         {devices.map((device) => (
           <li key={device.index} className="om-shelf-item">
-            <DeviceBlock snapshot={snapshot} device={device} />
+            <DeviceBlock snapshot={snapshot} device={device} controllerDevices={controllerDevices} />
           </li>
         ))}
         <li className="om-shelf-item">
-          <AddDeviceBlock snapshot={snapshot} />
+          <AddDeviceBlock snapshot={snapshot} controllerDevices={controllerDevices} />
         </li>
       </ul>
       {state.overflow ? (
@@ -355,9 +388,9 @@ function DeviceShelf({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
   );
 }
 
-export function DevicesHome({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
+export function DevicesHome({ snapshot, controllerDevices }: { snapshot: ControlSnapshot; controllerDevices?: ControllerDeviceActions }): ReactNode {
   const locale = snapshot.preferences.locale;
-  const hasDevices = snapshot.devices.length > 0;
+  const hasDevices = snapshot.devices.length > 0 || !!controllerDevices?.entry;
   return (
     <div className={`om-page om-home${hasDevices ? "" : " is-empty"}`}>
       <header className="om-page-head">
@@ -366,7 +399,7 @@ export function DevicesHome({ snapshot }: { snapshot: ControlSnapshot }): ReactN
           <p className="om-meta">{t(locale, hasDevices ? "home.subtitle" : "empty.title")}</p>
         </div>
       </header>
-      <DeviceShelf snapshot={snapshot} />
+      <DeviceShelf snapshot={snapshot} controllerDevices={controllerDevices} />
     </div>
   );
 }

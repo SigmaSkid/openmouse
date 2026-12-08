@@ -12,12 +12,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { memo, useCallback, type ReactNode } from "react";
-import type { ControlSnapshot, SidebarDevice } from "../device/types";
+import type { ControlSnapshot } from "../device/types";
 import type { MouseStatus } from "@openmouse/protocol/drivers/mouse-types";
 import { deviceImage, placeholderImage } from "../shared/device-images";
 import { BridgeStatusButton } from "../features/bridge/BridgeStatus";
 import { BatteryIcon } from "../shared/ui";
 import { useUiLocale } from "../shared/ui-locale";
+import type { ControllerDeviceActions, DeviceListEntry } from "../features/controllers/device-entry";
 
 export const OPENMOUSE_URL = "https://openmouse.app/";
 
@@ -71,38 +72,37 @@ const SidebarDeviceRow = memo(function SidebarDeviceRow({
   collapsed,
   open,
 }: {
-  device: SidebarDevice;
+  device: DeviceListEntry;
   live: boolean;
   batteryPercent: number | null;
   batteryState: MouseStatus["batteryState"];
   collapsed: boolean;
-  open: (index: number) => void;
+  open: () => void;
   // Bumps when a lazy locale table resolves; row text otherwise keeps the
   // English fallback because no other prop changes on table load.
   localeTableRevision: number;
 }): ReactNode {
   const locale = useUiLocale();
-  const image = deviceImage({ vendorId: device.vendorId, productId: device.productId } as HIDDevice, device.name, device.kind);
-  const openDevice = useCallback(() => open(device.index), [open, device.index]);
+  const image = device.kind === "controller" ? null : deviceImage({ vendorId: device.vendorId, productId: device.productId } as HIDDevice, device.name, device.kind);
   return (
     <li>
       <button
         type="button"
-        className={`om-side-device${live ? " is-active" : ""}`}
+        className={`om-side-device${(device.kind === "controller" ? device.selected : live) ? " is-active" : ""}`}
         title={collapsed ? device.name : undefined}
-        onClick={openDevice}
+        onClick={open}
       >
         <span className="om-side-device-art" aria-hidden="true">
-          <img
-            src={image}
+          {device.kind === "controller" ? <Gamepad2 size={24} strokeWidth={1.6} /> : <img
+            src={image ?? undefined}
             alt=""
             loading="lazy"
             draggable={false}
             onError={(event) => {
               event.currentTarget.onerror = null;
-              event.currentTarget.src = placeholderImage(device.kind);
+              event.currentTarget.src = placeholderImage(device.kind === "keyboard" ? "keyboard" : "mouse");
             }}
-          />
+          />}
           {live ? <span className="om-side-device-live" /> : null}
         </span>
         <span className="om-side-device-text">
@@ -134,6 +134,7 @@ function SidebarDeviceRowOutlet({
   collapsed: boolean;
   open: (index: number) => void;
 }): ReactNode {
+  const openDevice = useCallback(() => open(index), [open, index]);
   const device = snapshot.devices.find((entry) => entry.index === index);
   if (!device) return null;
   const live = device.selected && (snapshot.deviceStatus !== null || snapshot.keyboard !== null);
@@ -145,7 +146,7 @@ function SidebarDeviceRowOutlet({
       batteryPercent={status?.batteryPercent ?? null}
       batteryState={status?.batteryState ?? "Unknown"}
       collapsed={collapsed}
-      open={open}
+      open={openDevice}
       localeTableRevision={snapshot.localeTableRevision}
     />
   );
@@ -159,6 +160,7 @@ export function AppSidebar({
   onNavigate,
   onOpenWhatsNew,
   onOpenDevice,
+  controllerDevices,
 }: {
   snapshot: ControlSnapshot;
   page: DesktopPage;
@@ -167,12 +169,12 @@ export function AppSidebar({
   onNavigate: (page: DesktopPage) => void;
   onOpenWhatsNew: () => void;
   onOpenDevice: (index: number) => void;
+  controllerDevices?: ControllerDeviceActions;
 }): ReactNode {
   const locale = snapshot.preferences.locale;
   const devices = snapshot.devices;
   const goHome = useCallback(() => onNavigate("home"), [onNavigate]);
   const goHardwareTest = useCallback(() => onNavigate("hardware-test"), [onNavigate]);
-  const goControllers = useCallback(() => onNavigate("controllers"), [onNavigate]);
   const goGames = useCallback(() => onNavigate("games"), [onNavigate]);
   const goSettings = useCallback(() => onNavigate("settings"), [onNavigate]);
 
@@ -202,15 +204,8 @@ export function AppSidebar({
         <NavItem
           icon={LayoutGrid}
           label={t(locale, "nav.devices")}
-          active={page === "home" || page === "dashboard"}
+          active={page === "home" || page === "dashboard" || page === "controllers"}
           onClick={goHome}
-          collapsed={collapsed}
-        />
-        <NavItem
-          icon={Gamepad2}
-          label={displayText(locale, "Controllers")}
-          active={page === "controllers"}
-          onClick={goControllers}
           collapsed={collapsed}
         />
         <NavItem
@@ -229,7 +224,7 @@ export function AppSidebar({
         />
       </nav>
 
-      {devices.length > 0 ? (
+      {devices.length > 0 || controllerDevices?.entry ? (
         <section className="om-side-devices" aria-labelledby="om-side-devices-title">
           <h2 id="om-side-devices-title" className="om-side-heading">{t(locale, "nav.yourDevices")}</h2>
           <ul>
@@ -242,6 +237,15 @@ export function AppSidebar({
                 open={onOpenDevice}
               />
             ))}
+            {controllerDevices?.entry ? <SidebarDeviceRow
+              device={controllerDevices.entry}
+              live={controllerDevices.entry.connected}
+              batteryPercent={null}
+              batteryState="Unknown"
+              collapsed={collapsed}
+              open={controllerDevices.open}
+              localeTableRevision={snapshot.localeTableRevision}
+            /> : null}
           </ul>
         </section>
       ) : null}

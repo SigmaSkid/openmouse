@@ -40,13 +40,14 @@ function MacroEditor({profile,disabled,change}:{profile:Profile;disabled:boolean
     </>}</div>;
   })}</>;
 }
-export function ControllerPage({onActiveChange,visible}:{onActiveChange:(active:boolean)=>void;visible:boolean}):ReactNode{
+export function ControllerPage({onActiveChange,onConnectionChange,visible}:{onActiveChange:(active:boolean)=>void;onConnectionChange:(connected:boolean)=>void;visible:boolean}):ReactNode{
   const [state,setState]=useState(workspace.state);
   const [slot,setSlot]=useState(0);
   const [edits,setEdits]=useState<UltimateBtProfileEdit[]>([]);
   const [error,setError]=useState("");
   useEffect(()=>{workspace.initialize();setState(workspace.state);return workspace.subscribe(()=>setState(workspace.state));},[]);
   useEffect(()=>{onActiveChange(state.active);},[state.active,onActiveChange]);
+  useEffect(()=>{onConnectionChange(!!state.snapshot);},[state.snapshot,onConnectionChange]);
   useEffect(()=>{
     if(!visible){void workspace.stopTest();return;}
     // Chromium exposes gamepads only after physical input. Poll silently
@@ -85,7 +86,7 @@ export function ControllerPage({onActiveChange,visible}:{onActiveChange:(active:
   }
   const sample=state.sample;
   return <div className="om-page om-controller-page">
-    <header className="om-page-head"><div><h1>Controllers</h1><p className="om-meta">Experimental device support · native WebHID</p></div></header>
+    <header className="om-page-head"><div><h1>8BitDo Ultimate Bluetooth</h1><p className="om-meta">Controller · native WebHID</p></div></header>
     <Card title="8BitDo Ultimate Bluetooth">
       <div className="om-controller-device"><Gamepad2 size={40} strokeWidth={1.5}/><div><strong>Original first-generation Ultimate Bluetooth</strong><p className="om-meta">USB / 2.4 GHz{state.version?" · "+state.version.target+" firmware "+(state.version.firmware/100).toFixed(2):""}</p></div></div>
       <div className="om-controller-actions">

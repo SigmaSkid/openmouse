@@ -74,6 +74,7 @@ import { deviceImage } from "../../shared/device-images";
 import { BatteryIcon } from "../../shared/ui";
 import { BatteryHistoryPanel, CurrentSetupPanel, DeviceHero } from "./DeviceHero";
 import { DevicesHome } from "./DevicesHome";
+import type { ControllerDeviceActions } from "../controllers/device-entry";
 import { availableKeyboardWorkspaceTabs, availableWorkspaceTab, availableWorkspaceTabs } from "./workspace-tabs";
 
 const X11MacroCard = lazy(() => import("./cards/X11MacroCard").then(({ X11MacroCard }) => ({ default: X11MacroCard })));
@@ -610,10 +611,12 @@ export function OverviewPage({
   snapshot,
   onOpenCapture,
   onShareProfile,
+  controllerDevices,
 }: {
   snapshot: ControlSnapshot;
   onOpenCapture: () => void;
   onShareProfile: () => void;
+  controllerDevices?: ControllerDeviceActions;
 }): ReactNode {
   const status = snapshot.status;
   const panel = useRef<HTMLElement>(null);
@@ -668,7 +671,7 @@ export function OverviewPage({
           </DeviceHero>
         </>
       ) : (
-        <DevicesHome snapshot={snapshot} />
+        <DevicesHome snapshot={snapshot} controllerDevices={controllerDevices} />
       )}
     </section>
   );
