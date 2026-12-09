@@ -5,7 +5,8 @@ import {
   editUltimateBtProfiles, parseUltimateBtConfiguration, type UltimateBtProfileEdit, type UltimateBtBasicOutput,
   type UltimateBtFeature, type UltimateBtMacro, type UltimateBtRawRange, type UltimateBtPhysicalButton,
 } from "@openmouse/controller-protocol/8bitdo";
-import { OptionMenu, Segmented, SwitchRow } from "../../shared/ui";
+import { OptionMenu, Segmented, StepperSlider, SwitchRow } from "../../shared/ui";
+import { formatRangePercent, parseRangePercent } from "./range-percent";
 import { ultimateWorkspace as workspace } from "./ultimate-bt-workspace";
 import { StickCircularityTest } from "./StickCircularityTest";
 import "./controller-page.css";
@@ -56,7 +57,7 @@ type Tab = typeof TABS[number]["id"];
 type Config = ReturnType<typeof parseUltimateBtConfiguration>;
 type Profile = Config["profiles"][number];
 const hex = (n: number) => "0x" + n.toString(16).padStart(8, "0");
-const percent = (raw: number, max: number) => (Math.round(raw * 1000 / max) / 10) + "%";
+const percent = formatRangePercent;
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 const titleCase = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -101,21 +102,22 @@ function RangeEditor({ label, value, max, disabled, onChange, children }: {
       <div className="om-controller-endpoints">
         {(["start", "end"] as const).map(key => {
           const name = key === "start" ? radial ? "Inner deadzone" : "Start threshold" : radial ? "Outer endpoint" : "Full press";
-          return <label className="om-controller-slider" key={key}>
-            <span>{name}</span>
-            <input type="range" min={0} max={max} step={1} value={value[key]} disabled={locked}
-              aria-label={label + " " + name} aria-valuetext={percent(value[key], max)}
-              onInput={event => {
-                const raw = event.currentTarget.valueAsNumber;
-                if (!Number.isInteger(raw)) return;
-                const n = key === "start" ? Math.min(raw, value.end - 1) : Math.max(raw, value.start + 1);
-                event.currentTarget.value = String(n);
-                onChange({ ...value, [key]: n });
-              }} />
-            <output title={value[key] + " / " + max + " raw units"}>{percent(value[key], max)}</output>
-          </label>;
+          const min = key === "start" ? 0 : value.start + 1;
+          const limit = key === "start" ? value.end - 1 : max;
+          const clamp = (raw: number) => Math.max(min, Math.min(limit, raw));
+          return <StepperSlider key={key} id={"ultimate-range-" + label.toLowerCase().replace(/\s+/g,"-") + "-" + key}
+            label={name} value={value[key]} min={min} max={limit} step={1} disabled={locked}
+            scale={["0%", "", "100%"]}
+            formatValue={raw => percent(raw, max)}
+            parseReadout={text => {
+              const raw = parseRangePercent(text, max);
+              return raw === null ? null : clamp(raw);
+            }}
+            track={{ toPosition: raw => raw / max, fromPosition: position => clamp(Math.round(position * max)) }}
+            onCommit={raw => onChange({ ...value, [key]: raw })} />;
         })}
       </div>
+      <small className="setting-note">Type a percentage or step by {max === 128 ? "0.78125" : "0.39216"} percentage points (one firmware unit).</small>
       <button type="button" className="om-btn is-ghost is-sm om-controller-reset-range" disabled={locked || (value.start === 0 && value.end === max)}
         onClick={() => onChange({ start: 0, end: max })}>Full range</button>
     </> : <p className="setting-note">Unrecognized raw range {value.start}–{value.end}. Preserved without editing.</p>}

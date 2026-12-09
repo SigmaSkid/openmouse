@@ -10,15 +10,12 @@
 .om-controller-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .om-controller-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr)); gap: 12px; }
 .om-controller-field { display: grid; gap: 5px; color: var(--text-2); min-width: 0; }
-.om-controller-page input:not([type=range]) { background: var(--well); color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 6px 9px; width: 100%; min-width: 0; }
+.om-controller-page input:not([type=range]):not(.stepper-slider-readout) { background: var(--well); color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 6px 9px; width: 100%; min-width: 0; }
 .om-controller-page input[type=range] { width: 100%; min-width: 0; accent-color: var(--accent); }
 .om-controller-range,.om-controller-motor,.om-controller-live { display: grid; gap: 9px; align-content: start; padding: 12px; min-width: 0; border-radius: var(--r-sm); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--line-1); }
 .om-controller-subhead,.om-controller-scale { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .om-controller-subhead output { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .om-controller-scale { color: var(--text-3); }
-.om-controller-slider { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; font-size: var(--fs-meta); }
-.om-controller-slider input { grid-column: 1 / -1; grid-row: 2; }
-.om-controller-slider output { grid-column: 2; grid-row: 1; text-align: end; font-variant-numeric: tabular-nums; color: var(--text-1); }
 .om-controller-range-track { height: 8px; position: relative; border-radius: 999px; overflow: hidden; background: var(--well); box-shadow: var(--inset-shadow); }
 .om-controller-range-track span { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); }
 .om-controller-map-group { display: grid; gap: 0; }
@@ -66,3 +63,14 @@
 
 .om-controller-recovery { display: grid; gap: 8px; border-top: 1px solid var(--line-1); padding-top: 8px; }
 .om-controller-circularity-plot { display: block; width: min(200px,100%); margin-inline: auto; height: auto; }
+
+.om-controller-endpoints .stepper-slider-head input.stepper-slider-readout {
+  width: 7ch; min-width: 7ch; field-sizing: fixed; margin: 0;
+  border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--well);
+}
+.om-controller-endpoints .stepper-slider-head { gap: 6px; }
+.om-controller-endpoints .stepper-slider-title { min-width: 0; }
+.om-controller-circularity-stats { display: grid; gap: 5px; margin: 0; text-align: start; font-size: var(--fs-meta); }
+.om-controller-circularity-stats > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.om-controller-circularity-stats dt { color: var(--text-3); }
+.om-controller-circularity-stats dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--text-1); }

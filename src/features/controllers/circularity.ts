@@ -16,8 +16,22 @@ export function recordCircularity(bins: number[], x: number, y: number): void {
 export function circularityStats(bins: readonly number[]) {
   const values = bins.filter(n => n >= 0);
   const complete = values.length === CIRCULARITY_SECTORS;
-  return { covered: values.length, coverage: values.length / CIRCULARITY_SECTORS,
-    errorPercent: complete ? values.reduce((sum, n) => sum + Math.abs(n - 1), 0) / CIRCULARITY_SECTORS * 100 : null };
+  const coverage = values.length / CIRCULARITY_SECTORS;
+  // All metrics use the same equal-angle, maximum-observed-radius samples.
+  const mean = complete ? values.reduce((sum, n) => sum + n, 0) / values.length : 0;
+  const average = (fn: (radius: number) => number) => complete
+    ? values.reduce((sum, radius) => sum + fn(radius), 0) / values.length * 100 : null;
+  return {
+    covered: values.length, coverage,
+    errorPercent: average(n => Math.abs(n - 1)),
+    overshootPercent: average(n => Math.max(0, n - 1)),
+    undershootPercent: average(n => Math.max(0, 1 - n)),
+    // Radial clamp removes overshoot, not missing travel.
+    clampedErrorPercent: average(n => Math.abs(Math.min(n, 1) - 1)),
+    // A single scale factor removes global gain but preserves directional distortion.
+    normalizedErrorPercent: mean > 0 ? average(n => Math.abs(n / mean - 1)) : null,
+    meanRadius: complete ? mean : null,
+  };
 }
 
 /** The diagnostic report uses unsigned 8-bit stick axes. Normalize around

@@ -21,7 +21,15 @@ function StickPlot({ label, stick }: { label: string; stick: Stick }): ReactNode
       })}
       <circle cx={center+scale*stick.x} cy={center+scale*stick.y} r="4" fill="var(--text-1)" stroke="var(--well)" />
     </svg>
-    <div className="om-controller-subhead"><span className="om-meta">Average error</span><strong>{stats.errorPercent===null?"—":stats.errorPercent.toFixed(2)+"%"}</strong></div>
+    <dl className="om-controller-circularity-stats">
+      {([
+        ["Average error",stats.errorPercent,"Mean absolute radial deviation from the unit circle"],
+        ["Overshoot",stats.overshootPercent,"Mean positive radial excess across all sectors"],
+        ["Undershoot",stats.undershootPercent,"Mean radial deficit across all sectors"],
+        ["Clamped error",stats.clampedErrorPercent,"Error after limiting each vector to unit length"],
+        ["Normalized error",stats.normalizedErrorPercent,"Shape error after dividing every radius by the same mean radius"],
+      ] as const).map(([label,value,hint])=><div key={label} title={hint}><dt>{label}</dt><dd>{value===null?"—":value.toFixed(2)+"%"}</dd></div>)}
+    </dl>
     <div className="om-controller-subhead"><span className="om-meta">Coverage</span><output>{stats.covered}/{CIRCULARITY_SECTORS}</output></div>
     <progress max={CIRCULARITY_SECTORS} value={stats.covered} aria-label={label+" angular coverage"}/>
     <small className="setting-note">X {stick.x.toFixed(3)} · Y {stick.y.toFixed(3)}</small>
@@ -57,6 +65,6 @@ export function StickCircularityTest({ sample, testing }: { sample?: Sample; tes
     </div>
     <p className="setting-note">Start the live test and rotate each stick slowly along its outer gate. All 72 sectors must be sampled for a final score.</p>
     <div className="om-controller-grid">{sticks.map((stick,i)=><StickPlot key={i} label={i===0?"Left stick":"Right stick"} stick={stick}/>)}</div>
-    <small className="setting-note">Mean absolute radial error from the unit circle. Uses configuration-mode 8-bit diagnostic reports, not the normal game's processed output. Amber rays differ by more than 5%.</small>
+    <small className="setting-note">Overshoot and undershoot split the original average error. Clamped error models radial saturation; normalized error removes overall scale using one mean-radius factor per stick. Neither changes the controller. Uses configuration-mode 8-bit diagnostic reports, not normal game output. Amber rays differ by more than 5% before normalization.</small>
   </>;
 }

@@ -38,3 +38,33 @@ test("diagnostic normalization preserves endpoints and centered symmetry",()=>{
   assert.ok(Number.isNaN(normalizeDiagnosticAxis(256)));
   assert.ok(Number.isNaN(normalizeDiagnosticAxis(1.5)));
 });
+
+test("overshoot and undershoot decompose raw error",()=>{
+  const bins=Array.from({length:CIRCULARITY_SECTORS},(_,i)=>i%2===0?1.2:.8);
+  const stats=circularityStats(bins);
+  assert.ok(Math.abs(stats.overshootPercent!-10)<1e-10);
+  assert.ok(Math.abs(stats.undershootPercent!-10)<1e-10);
+  assert.ok(Math.abs(stats.errorPercent!-20)<1e-10);
+  assert.ok(Math.abs(stats.clampedErrorPercent!-10)<1e-10);
+  assert.ok(Math.abs(stats.normalizedErrorPercent!-20)<1e-10);
+});
+test("uniform gain is removed by normalization, not undershoot clamping",()=>{
+  for(const radius of [.8,1,1.1]){
+    const stats=circularityStats(Array<number>(CIRCULARITY_SECTORS).fill(radius));
+    assert.ok(stats.normalizedErrorPercent!<1e-10);
+    assert.ok(Math.abs(stats.clampedErrorPercent!-Math.max(0,1-radius)*100)<1e-10);
+  }
+});
+test("normalization preserves square distortion and incomplete scores remain absent",()=>{
+  const square=Array.from({length:CIRCULARITY_SECTORS},(_,i)=>{
+    const a=(i+.5)*2*Math.PI/CIRCULARITY_SECTORS;
+    return 1/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
+  });
+  const stats=circularityStats(square);
+  assert.equal(stats.clampedErrorPercent,0);
+  assert.ok(stats.normalizedErrorPercent!>5);
+  square[0]=-1;
+  const partial=circularityStats(square);
+  for(const key of ["errorPercent","overshootPercent","undershootPercent","clampedErrorPercent","normalizedErrorPercent"] as const)
+    assert.equal(partial[key],null);
+});
