@@ -323,7 +323,8 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
   const profile = preview?.profiles[slot];
   const busy = state.busy || state.testing;
   const writable = workspace.writable();
-  const locked = busy || !writable || profile?.state !== "enabled";
+  const availabilityPending = edits.some(edit => edit.enabled !== undefined);
+  const locked = busy || !writable || availabilityPending || profile?.state !== "enabled";
   const available = (key: keyof Profile["sectionFlags"]) => !locked && profile?.sectionFlags[key] === ULTIMATE_BT_PROFILE_ENABLED;
 
   function stage(patch: Partial<UltimateBtProfileEdit>) {
@@ -340,6 +341,26 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
     } catch (e) { setError(String(e)); }
   }
   const staged = edits.find(e => e.profile === slot);
+  const originalProfile = snapshot?.profiles[slot];
+  const availabilityReason = !snapshot || !originalProfile ? "No profile loaded." :
+    !writable ? "This session is read-only." :
+    snapshot.activeProfile === slot ? "Switch to another profile on the controller before disabling this one." :
+    originalProfile.state !== "enabled" && originalProfile.state !== "disabled" ? "This slot is not initialized." :
+    Object.values(originalProfile.sectionFlags).some(flag => flag !== ULTIMATE_BT_PROFILE_ENABLED) ? "This slot contains uninitialized sections." :
+    edits.some(edit => edit.profile !== slot || edit.enabled === undefined) ? "Apply or revert other edits first." :
+    originalProfile.state === "enabled" && snapshot.profiles.filter(p => p.state === "enabled").length <= 1 ? "Keep at least one profile enabled." : "";
+  function stageAvailability(enabled: boolean) {
+    if (!snapshot || !originalProfile || busy || availabilityReason) return;
+    if (enabled === (originalProfile.state === "enabled")) {
+      setEdits([]); setError(""); return;
+    }
+    const next: UltimateBtProfileEdit[] = [{profile: slot, enabled}];
+    try {
+      editUltimateBtProfiles(snapshot.raw, next);
+      setEdits(next);
+      setError("");
+    } catch (error) { setError(String(error)); }
+  }
   const discard = () => { setEdits([]); setError(""); };
   const confirmDiscard = () => !edits.length || confirm("Discard unapplied controller changes?");
   function apply() {
@@ -403,7 +424,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
     disabled={!available("features")} onChange={value => stage({ features: { ...staged?.features, [key]: value } })} />;
   const profileOptions = snapshot?.profiles.map((p, i) => ({
     value: i, label: (preview?.profiles[i]?.name || "Profile " + (i + 1)) + (snapshot.activeProfile === i ? " · active" : "") +
-      (p.state !== "enabled" ? " (" + p.state + ")" : "") + (edits.some(e => e.profile === i) ? " *" : ""),
+      ((preview?.profiles[i]?.state ?? p.state) !== "enabled" ? " (" + (preview?.profiles[i]?.state ?? p.state) + ")" : "") + (edits.some(e => e.profile === i) ? " *" : ""),
   })) ?? [];
 
   return <section className="page page-overview om-page om-device-page om-controller-page" ref={panel}>
@@ -511,11 +532,13 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
               </div>
             </Card>
           </> : null}
-          {tab === "profiles" ? <Card title="Onboard profiles" icon={Layers} staged={staged?.name !== undefined || !!staged?.mappings || !!staged?.vibration || !!staged?.sticks || !!staged?.triggers}>
+          {tab === "profiles" ? <Card title="Onboard profiles" icon={Layers} staged={staged?.enabled !== undefined || staged?.name !== undefined || !!staged?.mappings || !!staged?.vibration || !!staged?.sticks || !!staged?.triggers}>
             <label className="om-controller-field">Editing profile
               <OptionMenu ariaLabel="Profile to edit" value={slot} options={profileOptions} disabled={busy} onChange={setSlot} />
             </label>
             <p className="setting-note">Active on device: {snapshot.activeProfile === null ? "Default (no custom slot)" : snapshot.profiles[snapshot.activeProfile]?.name || "Profile " + (snapshot.activeProfile + 1)}. Selecting a profile here changes which slot you edit, not the active hardware slot.</p>
+            <SwitchRow label="Profile enabled" value={profile.state === "enabled"} disabled={busy || !!availabilityReason} onChange={stageAvailability} />
+            <p className="setting-note">{availabilityReason || (availabilityPending ? "Apply or revert the availability change before editing settings." : "Disable an inactive profile without erasing its settings. Re-enable it to restore access. Experimental.")}</p>
             <label className="om-controller-field">Profile name (experimental)
               <input key={slot + ":" + (profile.name ?? "")} defaultValue={profile.name ?? ""} maxLength={31} disabled={locked}
                 onBlur={event => {
@@ -530,7 +553,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
                 onChange={copyFrom} />
             </label>
             <p className="setting-note">Copies mappings, vibration and analog ranges only. The destination name, macros and special flags stay unchanged.</p>
-            <p className="setting-note">Use the controller’s profile button to activate a slot. Creation and deletion are not yet supported.</p>
+            <p className="setting-note">Use the controller’s profile button to activate a slot. Creating a new slot or permanently erasing one is not yet supported.</p>
           </Card> : null}
           {state.busy || error || (state.status !== "Configuration loaded." && tab !== "advanced") ? <p className={error ? "om-controller-warning" : "setting-note"} role={error ? "alert" : "status"}>{error || state.status}</p> : null}
         </div> : null}
