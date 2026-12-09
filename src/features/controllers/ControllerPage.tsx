@@ -358,7 +358,9 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
   const writable = workspace.writable();
   const availabilityPending = edits.some(edit => edit.enabled !== undefined);
   const locked = busy || !writable || availabilityPending || profile?.state !== "enabled";
-  const available = (key: keyof Profile["sectionFlags"]) => !locked && profile?.sectionFlags[key] === ULTIMATE_BT_PROFILE_ENABLED;
+  const available = (key: keyof Profile["sectionFlags"]) => !locked && profile?.sectionFlags[key] === ULTIMATE_BT_PROFILE_ENABLED &&
+    !(key === "macros" && profile.extension?.macros.overridesStandard) &&
+    !(key === "vibration" && profile.extension?.vibration.overridesStandard);
 
   function stage(patch: Partial<UltimateBtProfileEdit>) {
     if (!snapshot || locked) return;
@@ -416,7 +418,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
       });
       if (Object.keys(mappings).length) patch.mappings = mappings;
     }
-    if (available("vibration") && source.sectionFlags.vibration === ULTIMATE_BT_PROFILE_ENABLED) {
+    if (available("vibration") && !source.extension?.vibration.overridesStandard && source.sectionFlags.vibration === ULTIMATE_BT_PROFILE_ENABLED) {
       const vibration = { ...staged?.vibration };
       for (const side of SIDES) {
         const level = Math.round(source.vibration[side] * 5);
@@ -522,6 +524,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
               {feature("swapTriggers")}
             </Card>
             <Card title="Vibration" icon={Vibrate} staged={!!staged?.vibration}>
+              {profile.extension?.vibration.overridesStandard ? <p className="om-controller-warning">This profile uses extended motor ranges. Standard intensity settings are inactive; see Advanced for the stored values.</p> : null}
               <div className="om-controller-grid">{SIDES.map(side => {
                 const raw = profile.vibration[side], level = Math.round(raw * 5);
                 const known = level >= 0 && level <= 5 && Math.abs(raw - level / 5) < 1e-5;
@@ -546,6 +549,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
               change={(button, value) => stage({ mappings: { ...staged?.mappings, [button]: value } })} />
           </Card> : null}
           {tab === "macro" ? <Card title="Macros" icon={Keyboard} staged={!!staged?.macros}>
+            {profile.extension?.macros.overridesStandard ? <p className="om-controller-warning">This profile uses extended macro storage. The standard macro editor is read-only.</p> : null}
             <MacroEditor key={slot} profile={profile} disabled={!available("macros")}
               change={(index, value) => stage({ macros: { ...staged?.macros, [index]: value } })} />
           </Card> : null}
@@ -563,6 +567,26 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
                 <button type="button" className="om-btn" disabled={state.busy} onClick={workspace.downloadPreviousBackup}>Download last pre-write backup</button>
                 <button type="button" className="om-btn" onClick={workspace.downloadLog}>Download diagnostics</button>
               </div>
+            </Card>
+            <Card title="Firmware extensions" icon={Layers}>
+              {snapshot.extended.length === 0 ? <p className="setting-note">Extended configuration is not available through the receiver. Connect by USB to inspect it.</p> :
+                <><p className="setting-note">Read-only information from the extended configuration. Uninitialized sections are left untouched.</p>
+                  {snapshot.profiles.map((stored,i) => {
+                    const ext=stored.extension;
+                    if(!ext)return null;
+                    const flagLabel=(flag:number)=>flag===0xffffffff?"Uninitialized":flag===ULTIMATE_BT_PROFILE_ENABLED?"Initialized":flag===0?"Off":flag===0x20190000?"Disabled":hex(flag);
+                    return <section className="om-controller-range" key={i}>
+                      <strong>{stored.name || "Profile "+(i+1)}</strong>
+                      <div className="om-controller-detail"><span>Extended macros</span><span>{flagLabel(ext.macros.flag)}{ext.macros.initialized?" · "+ext.macros.rawCount+" records":""}</span></div>
+                      <div className="om-controller-detail"><span>Extended vibration</span><span>{flagLabel(ext.vibration.flag)}</span></div>
+                      {ext.vibration.initialized ? <>
+                        <div className="om-controller-detail"><span>Left motor (raw)</span><code>{ext.vibration.left.start}–{ext.vibration.left.end}</code></div>
+                        <div className="om-controller-detail"><span>Right motor (raw)</span><code>{ext.vibration.right.start}–{ext.vibration.right.end}</code></div>
+                        <div className="om-controller-detail"><span>Motor suppression</span><span>{ext.vibration.suppressed?"On":"Off"}</span></div>
+                      </> : null}
+                    </section>;
+                  })}
+                </>}
             </Card>
           </> : null}
           {tab === "profiles" ? <Card title="Onboard profiles" icon={Layers} staged={staged?.enabled !== undefined || staged?.name !== undefined || !!staged?.mappings || !!staged?.vibration || !!staged?.sticks || !!staged?.triggers}>
