@@ -14,7 +14,7 @@ export interface ControllerDeviceEntry {
 export type DeviceListEntry = SidebarDevice | ControllerDeviceEntry;
 export interface ControllerDeviceActions {
   entry?: ControllerDeviceEntry;
-  available: boolean;
+  detected: boolean;
   add: () => void;
   open: () => void;
   remove: () => void;

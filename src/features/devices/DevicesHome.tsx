@@ -6,7 +6,6 @@ import type { ControlSnapshot } from "../../device/types";
 import type { ControllerDeviceActions, DeviceListEntry } from "../controllers/device-entry";
 import { deviceImage, deviceImageFilename, placeholderImage, showcaseDeviceImageUrls } from "../../shared/device-images";
 import { DeviceStats } from "./DeviceStats";
-import "../controllers/add-device.css";
 
 const SHOWCASE_IMAGES = showcaseDeviceImageUrls();
 const SHOWCASE_INTERVAL_MS = 3800;
@@ -188,22 +187,16 @@ function DeviceBlock({ snapshot, device, controllerDevices }: { snapshot: Contro
 function AddDeviceBlock({ snapshot, controllerDevices }: { snapshot: ControlSnapshot; controllerDevices?: ControllerDeviceActions }): ReactNode {
   const locale = snapshot.preferences.locale;
   const connect = useConnect(snapshot);
-  const [choosing, setChoosing] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
   const choose = () => {
-    if (!controllerDevices?.available) { connect.run(); return; }
-    setChoosing(true);
-    dialog.current?.showModal();
+    // Already remembered controllers have a normal device card. Only an
+    // actually discovered, not-yet-added controller can claim Add Device.
+    if (controllerDevices?.detected && !controllerDevices.entry) {
+      controllerDevices.add();
+      return;
+    }
+    connect.run();
   };
-  const closeChooser = () => { dialog.current?.close(); setChoosing(false); };
-  useEffect(() => {
-    if (!choosing) return;
-    // Chromium gamepad discovery requires interaction. No persistent prompt.
-    let frame = 0;
-    const poll = () => { try { navigator.getGamepads?.(); } catch {} frame = requestAnimationFrame(poll); };
-    frame = requestAnimationFrame(poll);
-    return () => cancelAnimationFrame(frame);
+  return () => cancelAnimationFrame(frame);
   }, [choosing]);
   return (
     <article className="om-device-block is-add">
@@ -218,20 +211,11 @@ function AddDeviceBlock({ snapshot, controllerDevices }: { snapshot: ControlSnap
         type="button"
         className={`om-btn${snapshot.devices.length === 0 ? " is-primary" : ""} om-device-block-action`}
         disabled={connect.disabled}
-        ref={addButton}
         onClick={choose}
       >
         <Plus strokeWidth={2} aria-hidden="true" />
         {connect.busy ? t(locale, "conn.connecting") : t(locale, "conn.add")}
       </button>
-      {controllerDevices?.available ? <dialog ref={dialog} aria-labelledby="om-add-device-type" className="om-add-device-dialog"
-        onClose={() => { setChoosing(false); addButton.current?.focus(); }}>
-        <h2 id="om-add-device-type">{t(locale, "conn.add")}</h2>
-        <p className="om-meta">{displayText(locale, "Choose the device to add.")}</p>
-        <button type="button" className="om-btn" onClick={() => { closeChooser(); connect.run(); }}>{displayText(locale, "Mouse or keyboard")}</button>
-        <button type="button" className="om-btn" onClick={() => { closeChooser(); controllerDevices.add(); }}><Gamepad2 size={18}/>{displayText(locale, "8BitDo Ultimate Bluetooth")}</button>
-        <button type="button" className="om-btn is-ghost" onClick={closeChooser}>{t(locale, "common.cancel")}</button>
-      </dialog> : null}
     </article>
   );
 }

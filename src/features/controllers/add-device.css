@@ -1,9 +1,0 @@
-.om-add-device-dialog {
-  color:var(--text-1);background:var(--solid-1);border:1px solid var(--line-3);
-  border-radius:var(--r-lg);padding:var(--panel-pad);width:min(360px,calc(100vw - 32px));
-  box-shadow:var(--shadow-float);
-}
-.om-add-device-dialog[open] {display:grid;gap:12px}
-.om-add-device-dialog::backdrop {background:rgb(var(--shade-rgb) / .65)}
-.om-add-device-dialog h2,.om-add-device-dialog p {margin:0}
-.om-add-device-dialog .om-btn {justify-content:center}

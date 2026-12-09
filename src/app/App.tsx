@@ -59,6 +59,7 @@ export function App(): ReactNode {
   const [controllerActive, setControllerActive] = useState(false);
   const [controllerConnected, setControllerConnected] = useState(false);
   const [controllerAdded, setControllerAdded] = useState(rememberedController);
+  const [controllerDetected, setControllerDetected] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const { preferences, status } = snapshot;
   const locale = preferences.locale;
@@ -166,6 +167,33 @@ export function App(): ReactNode {
     }
   }, []);
 
+  // Discover silently, as a gamepad tester does. Gamepad API visibility
+  // is gated by physical activity; polling does not enter configuration mode.
+  useEffect(() => {
+    if (!nativeControllerHid() || !navigator.getGamepads) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = false;
+    void import("../features/controllers/ultimate-bt-connection").then(({ supportedPads, grantedConfigurations }) => {
+      const poll = async () => {
+        if (disposed) return;
+        try {
+          if (!document.hidden) {
+            const pads = supportedPads();
+            const hid = nativeControllerHid();
+            const config = hid ? await grantedConfigurations(hid) : [];
+            if (disposed) return;
+            const detected = pads.length === 1 || (pads.length === 0 && config.length === 1);
+            if (detected !== last) { last = detected; setControllerDetected(detected); }
+          }
+        } catch { /* Leave the regular device picker usable. */ }
+        if (!disposed) timer = setTimeout(poll, 350);
+      };
+      void poll();
+    }).catch(() => undefined);
+    return () => { disposed = true; if (timer !== undefined) clearTimeout(timer); };
+  }, []);
+
   const openController = useCallback((): void => {
     control.closeInterfaceSettings();
     control.showDeviceList();
@@ -177,6 +205,13 @@ export function App(): ReactNode {
       ultimateWorkspace.initialize();
       if (!ultimateWorkspace.state.active && !ultimateWorkspace.state.busy) void ultimateWorkspace.connect();
     });
+  }, []);
+
+  const addController = useCallback((): void => {
+    // Remember the discovered device without switching its mode. A subsequent
+    // click on its normal device card requests configuration explicitly.
+    rememberController(true);
+    setControllerAdded(true);
   }, []);
 
   const onControllerConnection = useCallback((connected: boolean): void => {
@@ -197,7 +232,7 @@ export function App(): ReactNode {
   }, [controllerActive]);
 
   const controllerDevices: ControllerDeviceActions = {
-    available: !!nativeControllerHid() && !!navigator.getGamepads,
+    detected: controllerDetected,
     entry: controllerAdded || controllerActive ? {
       index: "ultimate-bt",
       kind: "controller",
@@ -207,7 +242,7 @@ export function App(): ReactNode {
       canForget: !controllerActive,
       transport: "webhid",
     } : undefined,
-    add: openController,
+    add: addController,
     open: openController,
     remove: removeController,
   };
