@@ -200,17 +200,12 @@ export function App(): ReactNode {
     control.showDeviceList();
     setControllerVisited(true);
     setPage("controllers");
-    // Selecting Add Device or the saved device is an explicit user action.
-    // The device-specific confirmation still precedes every rumble handshake.
-    void import("../features/controllers/ultimate-bt-workspace").then(({ ultimateWorkspace }) => {
-      ultimateWorkspace.initialize();
-      if (!ultimateWorkspace.state.active && !ultimateWorkspace.state.busy) void ultimateWorkspace.connect();
-    });
+    // Opening the device is navigation only. The user can test normal
+    // gamepad output without entering configuration mode.
   }, []);
 
   const addController = useCallback((): void => {
-    // Remember the discovered device without switching its mode. A subsequent
-    // click on its normal device card requests configuration explicitly.
+    // Remember the discovered device without switching its mode.
     rememberController(true);
     setControllerAdded(true);
   }, []);

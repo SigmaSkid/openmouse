@@ -67,7 +67,10 @@ class UltimateWorkspace {
     const pads=supportedPads();
     if(existing.length===1&&pads.length===0){await this.open(existing[0]);return;}
     if(existing.length>0){this.set({active:true,choosing:true,kind:undefined,status:"Choose the existing configuration interface."});return;}
-    if(pads.length!==1)throw Error(pads.length?"Disconnect other supported Ultimate Bluetooth controllers first.":"No supported controller detected. Press a controller button or move a stick, then retry.");
+    if(pads.length!==1){
+      this.set({status:pads.length?"Disconnect other supported Ultimate Bluetooth controllers first.":"Controller not detected yet. Press a button or move a stick, then retry."});
+      return;
+    }
     if(!confirm("Enter configuration mode?\n\nYour controller will be unavailable for normal gamepad use until you exit configuration mode.\n\nDisconnect before closing or reloading OpenMouse. Leaving without disconnecting may leave it stuck until recovery or a power cycle."))return;
     const kind=gamepadKind(pads[0]);
     this.set({active:true,kind,status:"Switching controller to configuration mode…"});
@@ -120,6 +123,12 @@ class UltimateWorkspace {
       this.set({snapshot:updated,status:"Saved and verified."});this.log("write_verified");
     }catch(error){if(this.session===session)this.set({uncertain:true});throw error;}
     finally{this.writeInFlight=false;}
+  });
+  previewVibration=(side:"left"|"right",level:number)=>this.run(async()=>{
+    const session=this.session;
+    if(!session||!this.writable()||this.state.testing)throw Error("Vibration preview unavailable.");
+    this.log("vibration_preview",{side,level});
+    await session.previewVibration(side==="left"?level:0,side==="right"?level:0);
   });
   private async finishExit(){
     const session=this.session,device=this.device,transport=this.transport;

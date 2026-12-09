@@ -3,8 +3,8 @@
 .om-controller-page .setting-card { min-width: 0; }
 .om-controller-page .setting-heading > .om-controller-card-heading { display: flex; align-items: center; gap: 9px; }
 .om-controller-card-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.om-controller-art { display: grid; place-items: center; color: var(--text-3); }
-.om-controller-art > svg { width: 76%; height: auto; max-width: 180px; }
+.om-controller-art { display: grid; place-items: center; color: var(--text-3); width: 100%; padding: 14px 0; }
+.om-controller-art > svg { width: 76px; height: auto; }
 .om-controller-rail-actions, .om-controller-rail-profile { display: grid; gap: 8px; width: 100%; }
 .om-controller-rail-profile { border-top: 1px solid var(--line-1); padding-top: 12px; }
 .om-controller-mode { display: flex; gap: 6px; align-items: center; font-size: var(--fs-meta); color: var(--warn); }
@@ -72,3 +72,9 @@
 .om-controller-confirm .om-controller-actions { justify-content: flex-end; }
 .om-controller-confirm-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-meta); }
 .om-controller-page .om-controller-confirm input[type=checkbox] { width: auto; accent-color: var(--accent); }
+
+.om-controller-profile-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; }
+.om-controller-profile-toolbar > div { display: grid; gap: 4px; min-width: min(220px,100%); }
+.om-controller-profile-toolbar > .om-meta { padding-block: 6px; }
+.om-controller-recovery { display: grid; gap: 8px; border-top: 1px solid var(--line-1); padding-top: 8px; }
+.om-controller-circularity-plot { display: block; width: min(200px,100%); margin-inline: auto; height: auto; }

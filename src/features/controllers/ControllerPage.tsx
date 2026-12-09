@@ -7,6 +7,7 @@ import {
 } from "@openmouse/controller-protocol/8bitdo";
 import { OptionMenu, Segmented, SwitchRow } from "../../shared/ui";
 import { ultimateWorkspace as workspace } from "./ultimate-bt-workspace";
+import { StickCircularityTest } from "./StickCircularityTest";
 import "./controller-page.css";
 
 const SIDES = ["left", "right"] as const;
@@ -289,6 +290,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
   const [error, setError] = useState("");
   const [backupFor, setBackupFor] = useState<Config | undefined>(undefined);
   const [backupConfirmed, setBackupConfirmed] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const applyDialog = useRef<HTMLDialogElement>(null);
   const previousSnapshot = useRef<Config | undefined>(undefined);
   const panel = useRef<HTMLElement>(null);
@@ -416,20 +418,16 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
         <nav className="om-crumbs" aria-label="Device breadcrumb"><button type="button" onClick={onBack}>Devices</button><ChevronRight strokeWidth={2} aria-hidden="true" /><span aria-current="page">8BitDo Ultimate Bluetooth</span></nav>
         <h1 className="om-device-name">8BitDo Ultimate Bluetooth</h1>
         <p className="om-device-status">
-          <span className="om-device-fact"><span className={snapshot ? "om-dot is-ok" : "om-dot"} />{snapshot ? "Connected" : state.busy ? "Connecting…" : "Not connected"}</span>
+          <span className="om-device-fact"><span className={snapshot ? "om-dot is-ok" : "om-dot"} />{snapshot ? "Configuration mode" : state.busy ? "Connecting…" : state.active ? "Configuration pending" : "Gamepad mode"}</span>
           {state.kind ? <span className="om-device-fact"><Usb size={15} />{state.kind === "wired" ? "Wired" : "2.4 GHz"}</span> : null}
         </p>
-        <div className="om-device-art om-controller-art"><Gamepad2 size={120} strokeWidth={1.25} aria-label="Controller artwork placeholder" /></div>
+        <div className="om-controller-art" aria-hidden="true"><Gamepad2 size={76} strokeWidth={1.35} /></div>
         {state.active ? <div className="om-controller-rail-actions">
-          <span className="om-controller-mode"><AlertTriangle size={14} />Configuration mode</span>
+          <span className="om-controller-mode"><AlertTriangle size={14} />Gamepad input disabled</span>
           <button type="button" className="om-btn" disabled={state.busy} onClick={() => { if (confirmDiscard()) { discard(); void workspace.disconnect(); } }}>Return to gamepad</button>
           <p className="setting-note">Disconnect before closing or reloading. Gamepad input is unavailable in this mode.</p>
         </div> : <button type="button" className="om-btn is-primary" disabled={state.busy} onClick={() => void workspace.connect()}>Enter configuration mode</button>}
-        {snapshot ? <div className="om-controller-rail-profile">
-          <span className="om-label">Editing profile</span>
-          <OptionMenu ariaLabel="Profile to edit" value={slot} options={profileOptions} disabled={busy} onChange={setSlot} />
-          <small className="setting-note">Editing does not activate a slot on the controller.</small>
-        </div> : null}
+
       </header>
       <div className="om-device-workspace">
         {snapshot ? <nav className="om-tabs" role="tablist" aria-label="Controller settings">
@@ -437,13 +435,22 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
             className={`om-tab${tab === id ? " is-active" : ""}`} aria-selected={tab === id} aria-controls="ultimate-tab-panel"
             tabIndex={tab === id ? 0 : -1} onClick={() => switchTab(id)} onKeyDown={e => tabKey(e, id)}><Icon size={15} strokeWidth={1.8} /><span>{label}</span></button>)}
         </nav> : null}
-        {!snapshot ? <Card title="Connection" icon={Gamepad2}>
-          <p role="status">{state.status}</p>
-          <p className="setting-note">Original Ultimate Bluetooth · USB or 2.4 GHz receiver. Native WebHID is required.</p>
+        {snapshot ? <div className="om-controller-profile-toolbar">
+          <div><span className="om-label">Editing profile</span><OptionMenu ariaLabel="Profile to edit" value={slot} options={profileOptions} disabled={busy} onChange={setSlot} /></div>
+          <span className="om-meta">Active on device: {snapshot.activeProfile === null ? "Default" : snapshot.profiles[snapshot.activeProfile]?.name || "Profile " + (snapshot.activeProfile + 1)}</span>
+        </div> : null}
+        {!snapshot ? <Card title={state.active ? "Connection" : "Gamepad mode"} icon={Gamepad2}>
+          <p role="status" className="setting-note">{state.status}</p>
           {state.choosing ? <button type="button" className="om-btn is-primary" disabled={state.busy} onClick={() => void workspace.authorize()}>Choose configuration device</button> : null}
-          <button type="button" className="om-btn" disabled={state.busy || (state.active && !state.choosing)} onClick={() => void workspace.recover()}>Recover gamepad mode</button>
-          <small className="setting-note">If the controller is stuck in configuration mode, recover it here or physically reconnect it.</small>
+          {!state.active ? <p className="setting-note">Test the controller normally, or enter configuration mode to edit onboard settings.</p> : null}
+          <div className="om-controller-actions">
+            <button type="button" className="om-btn is-ghost is-sm" aria-expanded={showRecovery} onClick={() => setShowRecovery(!showRecovery)}>Connection help</button>
+          </div>
+          {showRecovery ? <div className="om-controller-recovery"><p className="setting-note">If the controller is stuck in configuration mode, recover it here or reconnect it physically.</p>
+            <button type="button" className="om-btn" disabled={state.busy || (state.active && !state.choosing)} onClick={() => void workspace.recover()}>Recover gamepad mode</button>
+          </div> : null}
         </Card> : null}
+        {!state.active && !snapshot && visible && !state.busy ? <Card title="Stick circularity" icon={Activity}><StickCircularityTest /></Card> : null}
         {state.uncertain ? <p className="om-controller-warning" role="alert">Write state uncertain. Disconnect, reconnect and inspect the backup before writing again.</p> : null}
         {snapshot && !writable && !state.uncertain ? <p className="om-controller-warning">Read-only session: this firmware or mode is not validated for writes.</p> : null}
         {snapshot && profile ? <div className="om-device-body" id="ultimate-tab-panel" role="tabpanel" aria-labelledby={"ultimate-tab-" + tab}>
@@ -461,6 +468,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
               {feature("swapSticks")}
               {feature("swapLeftStickDpad")}
               {feature("fourWayDpad")}
+              <p className="setting-note">To measure actual stick circularity, return to gamepad mode and run the test.</p>
               <details className="om-controller-note"><summary>About stick processing</summary><p className="setting-note">Inversion, swapping and four-way output are experimental. The separate deadzone bypass flag is not exposed until its polarity is verified.</p></details>
             </Card>
             <Card title="Triggers" icon={Gauge} staged={!!staged?.triggers || staged?.features?.swapTriggers !== undefined}>
@@ -475,12 +483,17 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
                 return <section className="om-controller-motor" key={side}>
                   <div className="om-controller-subhead"><strong>{titleCase(side)} motor</strong><output>{known ? (level * 20) + "%" : "Unknown"}</output></div>
                   <Segmented ariaLabel={side + " motor intensity"} value={known ? level : null} disabled={!available("vibration")}
-                    options={Array.from({ length: 6 }, (_, value) => ({ value, label: String(value) }))} onChange={value => stage({ vibration: { ...staged?.vibration, [side]: value } })} />
+                    options={Array.from({ length: 6 }, (_, value) => ({ value, label: String(value) }))} onChange={value => {
+                      stage({ vibration: { ...staged?.vibration, [side]: value } });
+                      void workspace.previewVibration(side, value);
+                    }} />
                   <div className="om-controller-scale"><small>Off</small><small>Maximum</small></div>
+                  <button type="button" className="om-btn is-ghost is-sm" disabled={!available("vibration") || !known || level === 0}
+                    onClick={() => void workspace.previewVibration(side, level)}>Test motor</button>
                 </section>;
               })}</div>
             </Card>
-            <p className="setting-note">Axis inversion and swapping are experimental. Range and motor writes have verified persistent readback; physical response is still being validated.</p>
+            <p className="setting-note">Selecting a vibration level previews that motor without saving. Apply commits the selected settings. Stick processing flags and preview intensity still require hardware verification.</p>
           </> : null}
           {tab === "buttons" ? <Card title="Remap" icon={Gamepad2}
             staged={profile.mappings.some((code, i) => code !== snapshot.profiles[slot].mappings[i])}>
@@ -506,11 +519,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
             </Card>
           </> : null}
           {tab === "profiles" ? <Card title="Onboard profiles" icon={Layers} staged={staged?.name !== undefined || !!staged?.mappings || !!staged?.vibration || !!staged?.sticks || !!staged?.triggers}>
-            <div className="om-controller-profile-list">{snapshot.profiles.map((p, i) => <button key={i} type="button"
-              className={`om-controller-profile-row${slot === i ? " is-selected" : ""}`} disabled={busy} aria-pressed={slot === i} onClick={() => setSlot(i)}>
-              <span className="om-controller-profile-number">{i + 1}</span><span><strong>{preview?.profiles[i]?.name || "Profile " + (i + 1)}</strong><small>{p.state === "enabled" ? "Initialized" : titleCase(p.state)}{snapshot.activeProfile === i ? " · active on device" : ""}</small></span>
-              {edits.some(e => e.profile === i) ? <span className="om-meta">Edited</span> : null}
-            </button>)}</div>
+            <div className="om-controller-subhead"><strong>{profile.name || "Profile " + (slot + 1)}</strong><span className="om-meta">{snapshot.activeProfile === slot ? "Active on device" : "Inactive slot"} · {titleCase(profile.state)}</span></div>
             <label className="om-controller-field">Profile name (experimental)
               <input key={slot + ":" + (profile.name ?? "")} defaultValue={profile.name ?? ""} maxLength={31} disabled={locked}
                 onBlur={event => {
@@ -519,13 +528,13 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
                   if (value !== (profile.name ?? "")) stage({ name: value });
                 }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
             </label>
-            <label className="om-controller-field">Copy ordinary settings
+            <label className="om-controller-field">Copy settings from
               <OptionMenu ariaLabel="Copy ordinary settings from profile" value={null} disabled={locked}
                 options={snapshot.profiles.flatMap((source, i) => i !== slot && source.state === "enabled" ? [{ value: i, label: "Copy from profile " + (i + 1) }] : [])}
                 onChange={copyFrom} />
             </label>
-            <p className="setting-note">Copy stages supported mappings, motor intensity and analog ranges from the saved source slot. Names, macros, special flags and unknown values are preserved. Selecting a slot does not change the active hardware profile.</p>
-            <p className="setting-note">Creating, deleting or activating a profile through software is not yet supported.</p>
+            <p className="setting-note">Copies mappings, vibration and analog ranges only. The destination name, macros and special flags stay unchanged.</p>
+            <p className="setting-note">Use the controller’s profile button to activate a slot. Creation and deletion are not yet supported.</p>
           </Card> : null}
           {state.busy || error || (state.status !== "Configuration loaded." && tab !== "advanced") ? <p className={error ? "om-controller-warning" : "setting-note"} role={error ? "alert" : "status"}>{error || state.status}</p> : null}
         </div> : null}
