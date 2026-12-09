@@ -7,6 +7,7 @@ export interface ControllerDeviceEntry {
   kind: "controller";
   name: string;
   connected: boolean;
+  configurationMode: boolean;
   selected: boolean;
   canForget: boolean;
   transport: "webhid";

@@ -126,7 +126,7 @@ const SidebarDeviceRow = memo(function SidebarDeviceRow({
                 <span>{batteryPercent}%</span>
               </>
             ) : sparePercent == null ? (
-              <span>{live ? t(locale, "side.connected") : t(locale, "home.notConnected")}</span>
+              <span>{device.kind === "controller" && device.configurationMode ? "Configuration mode" : live ? t(locale, "side.connected") : t(locale, "home.notConnected")}</span>
             ) : null}
             {sparePercent != null ? (
               <span className="om-side-device-spare">

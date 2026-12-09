@@ -1,4 +1,5 @@
 import { displayText } from "../i18n/index";
+import { AlertTriangle } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as control from "../device/controller";
 import { ensureDisplayLocale } from "../i18n/index";
@@ -237,7 +238,8 @@ export function App(): ReactNode {
       index: "ultimate-bt",
       kind: "controller",
       name: "8BitDo Ultimate Bluetooth",
-      connected: controllerConnected,
+      connected: controllerConnected || controllerDetected,
+      configurationMode: controllerActive,
       selected: resolvedPage === "controllers",
       canForget: !controllerActive,
       transport: "webhid",
@@ -285,16 +287,17 @@ export function App(): ReactNode {
       <main className="om-main full-desktop-main">
         <BridgeManualUpdate locale={locale} />
         <NewsBanner locale={locale} />
+        {controllerActive && resolvedPage !== "controllers" ? (
+          <div className="news-banner news-banner-warning" role="status">
+            <AlertTriangle className="news-banner-icon" size={15} aria-hidden="true" />
+            <span className="news-banner-link">8BitDo is in configuration mode.</span>
+            <button className="om-btn is-sm is-ghost" type="button" onClick={() => navigate("controllers")}>Return to controller</button>
+          </div>
+        ) : null}
         <div className="om-content full-desktop-content" ref={panel}>
-          {controllerActive && resolvedPage !== "controllers" ? (
-            <div className="setting-card" role="status">
-              Controller configuration mode is still active.{" "}
-              <button className="om-btn" type="button" onClick={() => navigate("controllers")}>Return to controller settings</button>
-            </div>
-          ) : null}
           {controllerVisited ? (
             <div hidden={resolvedPage !== "controllers"} style={resolvedPage !== "controllers" ? { display: "none" } : undefined}>
-              <Suspense fallback={null}><ControllerPage onActiveChange={setControllerActive} onConnectionChange={onControllerConnection} visible={resolvedPage === "controllers"} /></Suspense>
+              <Suspense fallback={null}><ControllerPage onActiveChange={setControllerActive} onConnectionChange={onControllerConnection} onBack={() => navigate("home")} visible={resolvedPage === "controllers"} /></Suspense>
             </div>
           ) : null}
           <Suspense fallback={null}>
@@ -317,7 +320,7 @@ export function App(): ReactNode {
             {displayText(locale, snapshot.readStatus)}
           </p>
         </div>
-        <PendingBar />
+        {resolvedPage !== "controllers" ? <PendingBar /> : null}
       </main>
 
       {captureOpen ? (
