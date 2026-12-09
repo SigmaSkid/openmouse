@@ -196,8 +196,6 @@ function AddDeviceBlock({ snapshot, controllerDevices }: { snapshot: ControlSnap
     }
     connect.run();
   };
-  return () => cancelAnimationFrame(frame);
-  }, [choosing]);
   return (
     <article className="om-device-block is-add">
       <header className="om-device-block-top">
