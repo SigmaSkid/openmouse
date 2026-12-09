@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { gamepadKind } from "./ultimate-bt-connection";
-import { CIRCULARITY_SECTORS, newCircularity, recordCircularity, circularityStats } from "./circularity";
+import type { ultimateWorkspace } from "./ultimate-bt-workspace";
+import { CIRCULARITY_SECTORS, newCircularity, recordCircularity, circularityStats, normalizeDiagnosticAxis } from "./circularity";
 type Stick = { x: number; y: number; bins: number[] };
 const fresh = (): Stick => ({ x: 0, y: 0, bins: newCircularity() });
 function StickPlot({ label, stick }: { label: string; stick: Stick }): ReactNode {
@@ -27,55 +27,36 @@ function StickPlot({ label, stick }: { label: string; stick: Stick }): ReactNode
     <small className="setting-note">X {stick.x.toFixed(3)} · Y {stick.y.toFixed(3)}</small>
   </div>;
 }
-export function StickCircularityTest(): ReactNode {
-  const [running,setRunning]=useState(false);
-  const [connected,setConnected]=useState(false);
-  const [message,setMessage]=useState("Waiting for standard gamepad input.");
+type Sample = NonNullable<typeof ultimateWorkspace.state.sample>;
+export function StickCircularityTest({ sample, testing }: { sample?: Sample; testing: boolean }): ReactNode {
   const [sticks,setSticks]=useState<Stick[]>([fresh(),fresh()]);
   const data=useRef<Stick[]>([fresh(),fresh()]);
-  const identity=useRef<string|null>(null);
+  const lastSample=useRef<Sample | undefined>(undefined);
   useEffect(()=>{
-    let frame=0,lastPaint=0;
-    function poll(time:number){
-      if(!document.hidden){
-        try {
-          const pads=Array.from(navigator.getGamepads?.()??[]).filter((pad):pad is Gamepad=>!!pad?.connected&&!!gamepadKind(pad));
-          const pad=pads.length===1&&pads[0].mapping==="standard"&&pads[0].axes.length>=4?pads[0]:undefined;
-          setConnected(!!pad);
-          if(!pad){
-            if(running){setRunning(false);identity.current=null;}
-            setMessage(pads.length>1?"Connect only one supported controller.":pads.length===1?"Standard four-axis mapping required.":"No normal-mode controller detected.");
-          }else{
-            const id=pad.index+":"+pad.id;
-            if(running&&identity.current!==null&&identity.current!==id){setRunning(false);identity.current=null;}
-            else {
-              if(running)identity.current=id;
-              for(let i=0;i<2;i++){
-                const x=pad.axes[i*2],y=pad.axes[i*2+1];
-                if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-                data.current[i].x=x;data.current[i].y=y;
-                if(running)recordCircularity(data.current[i].bins,x,y);
-              }
-            }
-            setMessage("Standard Gamepad API · normal gamepad output");
-          }
-          if(time-lastPaint>=33){lastPaint=time;setSticks(data.current.map(s=>({...s,bins:s.bins.slice()})));}
-        }catch{setConnected(false);setRunning(false);setMessage("Gamepad API unavailable.");}
-      } else if(running){setRunning(false);identity.current=null;}
-      frame=requestAnimationFrame(poll);
+    // Each HID response is a distinct sample. Do not accumulate the last
+    // stopped sample again on start, reset, or unrelated state changes.
+    if(!sample || lastSample.current===sample)return;
+    lastSample.current=sample;
+    const axes=[sample.leftStick,sample.rightStick];
+    for(let i=0;i<2;i++){
+      const x=normalizeDiagnosticAxis(axes[i].x),y=normalizeDiagnosticAxis(axes[i].y);
+      if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+      data.current[i].x=x;data.current[i].y=y;
+      if(testing)recordCircularity(data.current[i].bins,x,y);
     }
-    frame=requestAnimationFrame(poll);
-    return()=>cancelAnimationFrame(frame);
-  },[running]);
-  function reset(){identity.current=null;data.current=[fresh(),fresh()];setSticks(data.current.map(s=>({...s,bins:s.bins.slice()})));}
+    setSticks(data.current.map(s=>({...s,bins:s.bins.slice()})));
+  },[sample,testing]);
+  function reset(){
+    // Keep the live cursor, clearing only the accumulated trace.
+    data.current=data.current.map(s=>({...s,bins:newCircularity()}));
+    setSticks(data.current.map(s=>({...s,bins:s.bins.slice()})));
+  }
   return <>
-    <p className="setting-note">Rotate each stick slowly along its outer gate in both directions. The dashed circle is the ideal unit radius; amber rays differ by more than 5%. A score requires all 72 angular sectors.</p>
-    <div className="om-controller-grid">{sticks.map((stick,i)=><StickPlot key={i} label={i===0?"Left stick":"Right stick"} stick={stick}/>)}</div>
-    <div className="om-controller-actions">
-      <button type="button" className="om-btn is-primary" disabled={!connected} onClick={()=>{if(running)setRunning(false);else{reset();setRunning(true);}}}>{running?"Stop test":"Start test"}</button>
-      <button type="button" className="om-btn" disabled={running} onClick={reset}>Reset</button>
-      <span className="om-meta" role="status">{message}</span>
+    <div className="om-controller-subhead"><strong>Stick circularity</strong>
+      <button type="button" className="om-btn is-ghost is-sm" onClick={reset}>Reset trace</button>
     </div>
-    <small className="setting-note">Mean absolute radial error from the unit circle, using the largest observed radius in each sector. Browser sampling and firmware settings affect the result. Not a raw Hall sensor measurement.</small>
+    <p className="setting-note">Start the live test and rotate each stick slowly along its outer gate. All 72 sectors must be sampled for a final score.</p>
+    <div className="om-controller-grid">{sticks.map((stick,i)=><StickPlot key={i} label={i===0?"Left stick":"Right stick"} stick={stick}/>)}</div>
+    <small className="setting-note">Mean absolute radial error from the unit circle. Uses configuration-mode 8-bit diagnostic reports, not the normal game's processed output. Amber rays differ by more than 5%.</small>
   </>;
 }

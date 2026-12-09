@@ -6,7 +6,6 @@
 .om-controller-art { display: grid; place-items: center; color: var(--text-3); width: 100%; padding: 14px 0; }
 .om-controller-art > svg { width: 76px; height: auto; }
 .om-controller-rail-actions, .om-controller-rail-profile { display: grid; gap: 8px; width: 100%; }
-.om-controller-rail-profile { border-top: 1px solid var(--line-1); padding-top: 12px; }
 .om-controller-mode { display: flex; gap: 6px; align-items: center; font-size: var(--fs-meta); color: var(--warn); }
 .om-controller-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .om-controller-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr)); gap: 12px; }
@@ -33,8 +32,6 @@
 .om-controller-empty { display: grid; gap: 8px; justify-items: start; padding: 14px; background: var(--surface-1); border-radius: var(--r-sm); }
 .om-controller-warning { border-inline-start: 3px solid var(--warn); padding: 8px 12px; color: var(--warn); background: var(--surface-1); }
 .om-controller-live { justify-items: stretch; text-align: center; }
-.om-controller-stick { width: min(100%,132px); aspect-ratio: 1; position: relative; margin-inline: auto; border: 1px solid var(--line-3); border-radius: 50%; background: linear-gradient(transparent 49%,var(--line-2) 50%,transparent 51%),linear-gradient(90deg,transparent 49%,var(--line-2) 50%,transparent 51%); }
-.om-controller-stick i { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); transform: translate(-50%,-50%); }
 .om-controller-page progress { display: block; width: 100%; height: 7px; accent-color: var(--accent); }
 .om-controller-diagnostics { display: grid; gap: 5px; font-size: var(--fs-meta); color: var(--text-2); }
 .om-controller-detail { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; padding-block: 7px; border-bottom: 1px solid var(--line-1); }
@@ -73,8 +70,5 @@
 .om-controller-confirm-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-meta); }
 .om-controller-page .om-controller-confirm input[type=checkbox] { width: auto; accent-color: var(--accent); }
 
-.om-controller-profile-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; }
-.om-controller-profile-toolbar > div { display: grid; gap: 4px; min-width: min(220px,100%); }
-.om-controller-profile-toolbar > .om-meta { padding-block: 6px; }
 .om-controller-recovery { display: grid; gap: 8px; border-top: 1px solid var(--line-1); padding-top: 8px; }
 .om-controller-circularity-plot { display: block; width: min(200px,100%); margin-inline: auto; height: auto; }

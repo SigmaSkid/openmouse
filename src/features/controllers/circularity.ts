@@ -19,3 +19,9 @@ export function circularityStats(bins: readonly number[]) {
   return { covered: values.length, coverage: values.length / CIRCULARITY_SECTORS,
     errorPercent: complete ? values.reduce((sum, n) => sum + Math.abs(n - 1), 0) / CIRCULARITY_SECTORS * 100 : null };
 }
+
+/** The diagnostic report uses unsigned 8-bit stick axes. Normalize around
+ * 127.5 so both ends are exactly +/-1; the two central codes straddle zero. */
+export function normalizeDiagnosticAxis(raw: number): number {
+  return Number.isInteger(raw) && raw >= 0 && raw <= 255 ? (raw - 127.5) / 127.5 : NaN;
+}

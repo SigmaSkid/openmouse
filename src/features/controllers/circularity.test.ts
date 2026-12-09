@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CIRCULARITY_SECTORS, newCircularity, recordCircularity, circularityStats } from "./circularity.ts";
+import { CIRCULARITY_SECTORS, newCircularity, recordCircularity, circularityStats, normalizeDiagnosticAxis } from "./circularity.ts";
 function circle(radius:number) {
   const bins=newCircularity();
   for(let i=0;i<CIRCULARITY_SECTORS;i++){
@@ -29,4 +29,12 @@ test("square edge retains overshoot instead of clamping the radius",()=>{
     recordCircularity(bins,x/s,y/s);
   }
   assert.ok(circularityStats(bins).errorPercent!>10);
+});
+
+test("diagnostic normalization preserves endpoints and centered symmetry",()=>{
+  assert.equal(normalizeDiagnosticAxis(0),-1);
+  assert.equal(normalizeDiagnosticAxis(255),1);
+  assert.equal(normalizeDiagnosticAxis(127),-normalizeDiagnosticAxis(128));
+  assert.ok(Number.isNaN(normalizeDiagnosticAxis(256)));
+  assert.ok(Number.isNaN(normalizeDiagnosticAxis(1.5)));
 });
