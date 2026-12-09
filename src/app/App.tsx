@@ -59,6 +59,7 @@ export function App(): ReactNode {
   const [controllerVisited, setControllerVisited] = useState(false);
   const [controllerActive, setControllerActive] = useState(false);
   const [controllerConnected, setControllerConnected] = useState(false);
+  const [controllerBattery, setControllerBattery] = useState<number | undefined>(undefined);
   const [controllerAdded, setControllerAdded] = useState(rememberedController);
   const [controllerDetected, setControllerDetected] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
@@ -235,6 +236,7 @@ export function App(): ReactNode {
       name: "8BitDo Ultimate Bluetooth",
       connected: controllerConnected || controllerDetected,
       configurationMode: controllerActive,
+      batteryPercent: controllerConnected ? controllerBattery : undefined,
       selected: resolvedPage === "controllers",
       canForget: !controllerActive,
       transport: "webhid",
@@ -292,7 +294,7 @@ export function App(): ReactNode {
         <div className="om-content full-desktop-content" ref={panel}>
           {controllerVisited ? (
             <div hidden={resolvedPage !== "controllers"} style={resolvedPage !== "controllers" ? { display: "none" } : undefined}>
-              <Suspense fallback={null}><ControllerPage onActiveChange={setControllerActive} onConnectionChange={onControllerConnection} onBack={() => navigate("home")} visible={resolvedPage === "controllers"} /></Suspense>
+              <Suspense fallback={null}><ControllerPage onActiveChange={setControllerActive} onConnectionChange={onControllerConnection} onBatteryChange={setControllerBattery} onBack={() => navigate("home")} visible={resolvedPage === "controllers"} /></Suspense>
             </div>
           ) : null}
           <Suspense fallback={null}>

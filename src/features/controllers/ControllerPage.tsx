@@ -254,17 +254,18 @@ function LiveDiagnostics({ sample, testing, disabled }: { sample?: NonNullable<t
   </>;
 }
 
-function Summary({ config, version, kind }: { config: Config; version: typeof workspace.state.version; kind: typeof workspace.state.kind }): ReactNode {
+function Summary({ config, version, kind, battery }: { config: Config; version: typeof workspace.state.version; kind: typeof workspace.state.kind; battery?: number }): ReactNode {
   const figures = [
     { label: "Active profile", value: config.activeProfile === null ? "None" : String(config.activeProfile + 1), sub: config.activeProfile === null ? "No custom slot" : config.profiles[config.activeProfile]?.name || "Onboard profile" },
     { label: "Stored profiles", value: config.profiles.filter(p => p.state === "enabled").length + " / 3", sub: "Initialized slots" },
     { label: "Connection", value: kind === "wired" ? "USB" : kind === "receiver" ? "2.4 GHz" : "—", sub: "Configuration mode" },
+    { label: "Battery", value: battery === undefined ? "—" : battery + "%", sub: "Device estimate" },
   ];
   return <>
     <section className="om-panel is-lit om-setup">
       <header className="om-panel-head"><h2>Current setup</h2><span className="om-meta">Read from the device</span></header>
-      <div className="om-setup-figures" style={{ "--cols": "3" }}>
-        {figures.map(figure => <div className="om-setup-figure" key={figure.label}><span className="om-label">{figure.label}</span><span className="om-fig">{figure.value}</span><span className="om-meta">{figure.sub}</span></div>)}
+      <div className="om-setup-figures" style={{ "--cols": "4" }}>
+        {figures.map(figure => <div className="om-setup-figure" key={figure.label}><span className="om-label">{figure.label}</span><span className="om-fig">{figure.value}</span><span className="om-meta" title={figure.label === "Battery" ? (kind === "receiver" ? "Receiver diagnostic estimate; field interpretation inferred from captures." : "Controller firmware voltage-based estimate.") : undefined}>{figure.sub}</span></div>)}
       </div>
     </section>
     <Card title="Device information" icon={Gamepad2}>
@@ -276,25 +277,23 @@ function Summary({ config, version, kind }: { config: Config; version: typeof wo
   </>;
 }
 
-export function ControllerPage({ onActiveChange, onConnectionChange, onBack, visible }: {
+export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryChange, onBack, visible }: {
   onActiveChange: (active: boolean) => void; onConnectionChange: (connected: boolean) => void;
-  onBack: () => void; visible: boolean;
+  onBatteryChange: (percent: number | undefined) => void; onBack: () => void; visible: boolean;
 }): ReactNode {
   const [state, setState] = useState(workspace.state);
   const [tab, setTab] = useState<Tab>("overview");
   const [slot, setSlot] = useState(0);
   const [edits, setEdits] = useState<UltimateBtProfileEdit[]>([]);
   const [error, setError] = useState("");
-  const [backupFor, setBackupFor] = useState<Config | undefined>(undefined);
-  const [backupConfirmed, setBackupConfirmed] = useState(false);
   const [showRecovery, setShowRecovery] = useState(false);
-  const applyDialog = useRef<HTMLDialogElement>(null);
   const previousSnapshot = useRef<Config | undefined>(undefined);
   const panel = useRef<HTMLElement>(null);
 
   useEffect(() => { workspace.initialize(); setState(workspace.state); return workspace.subscribe(() => setState(workspace.state)); }, []);
   useEffect(() => { onActiveChange(state.active); }, [state.active, onActiveChange]);
   useEffect(() => { onConnectionChange(!!state.snapshot); }, [state.snapshot, onConnectionChange]);
+  useEffect(() => { onBatteryChange(state.batteryPercent); }, [state.batteryPercent, onBatteryChange]);
   useEffect(() => { if (!visible || tab !== "advanced") void workspace.stopTest(); }, [visible, tab]);
   useEffect(() => {
     // Successful reads/writes replace the baseline. Preserve the selected
@@ -302,8 +301,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
     if (!previousSnapshot.current && state.snapshot) setSlot(state.snapshot.activeProfile ?? 0);
     if (!state.snapshot) setTab("overview");
     previousSnapshot.current = state.snapshot;
-    setEdits([]); setError(""); setBackupFor(undefined); setBackupConfirmed(false);
-    applyDialog.current?.close();
+    setEdits([]); setError("");
   }, [state.snapshot]);
 
   const snapshot = state.snapshot;
@@ -332,21 +330,10 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
     } catch (e) { setError(String(e)); }
   }
   const staged = edits.find(e => e.profile === slot);
-  const discard = () => { setEdits([]); setError(""); applyDialog.current?.close(); };
+  const discard = () => { setEdits([]); setError(""); };
   const confirmDiscard = () => !edits.length || confirm("Discard unapplied controller changes?");
-  function backup() {
-    if (!snapshot) return;
-    workspace.downloadBackup();
-    setBackupFor(snapshot);
-    setBackupConfirmed(false);
-  }
   function apply() {
     if (!snapshot || !edits.length || busy || !writable) return;
-    applyDialog.current?.showModal();
-  }
-  function commitEdits() {
-    if (!snapshot || !edits.length || busy || !writable || backupFor !== snapshot || !backupConfirmed) return;
-    applyDialog.current?.close();
     setError("");
     void workspace.apply(edits);
   }
@@ -446,7 +433,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
         {state.uncertain ? <p className="om-controller-warning" role="alert">Write state uncertain. Disconnect, reconnect and inspect the backup before writing again.</p> : null}
         {snapshot && !writable && !state.uncertain ? <p className="om-controller-warning">Read-only session: this firmware or mode is not validated for writes.</p> : null}
         {snapshot && profile ? <div className="om-device-body" id="ultimate-tab-panel" role="tabpanel" aria-labelledby={"ultimate-tab-" + tab}>
-          {tab === "overview" ? <Summary config={snapshot} version={state.version} kind={state.kind} /> : null}
+          {tab === "overview" ? <Summary config={snapshot} version={state.version} kind={state.kind} battery={state.batteryPercent} /> : null}
           {tab !== "overview" && tab !== "advanced" && tab !== "profiles" && profile.state !== "enabled" ? <div className="workspace-tab-empty"><p>Profile {slot + 1} is {profile.state}.</p><small>Only initialized, enabled slots can be edited. Select another slot.</small></div> : null}
           {tab === "performance" || tab === "buttons" || tab === "macro" ? <p className="om-meta">Editing {profile.name || "Profile " + (slot + 1)}</p> : null}
           {tab === "performance" ? <>
@@ -503,10 +490,12 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
               <div className="om-controller-detail"><span>Driver</span><strong>8BitDo · Ultimate Bluetooth</strong></div>
               <div className="om-controller-detail"><span>Configuration VID / PID</span><code>0x2dc8 / 0x6007</code></div>
               <div className="om-controller-detail"><span>Configuration bytes</span><code>{snapshot.raw.length}</code></div>
+              <div className="om-controller-detail"><span>Automatic backups</span><span>Last 8 per connection type, stored in this browser</span></div>
               <div className="om-controller-detail"><span>Last operation</span><span role="status">{state.status}</span></div>
               <div className="om-controller-actions">
                 <button type="button" className="om-btn" disabled={busy || state.uncertain} onClick={() => { if (confirmDiscard()) void workspace.reload(); }}>Read again</button>
-                <button type="button" className="om-btn" disabled={state.busy} onClick={backup}>Download backup</button>
+                <button type="button" className="om-btn" disabled={state.busy} onClick={() => workspace.downloadBackup()}>Download current backup</button>
+                <button type="button" className="om-btn" disabled={state.busy} onClick={workspace.downloadPreviousBackup}>Download last pre-write backup</button>
                 <button type="button" className="om-btn" onClick={workspace.downloadLog}>Download diagnostics</button>
               </div>
             </Card>
@@ -541,18 +530,5 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
         </div> : null}
       </div>
     </div>
-    <dialog ref={applyDialog} className="om-controller-confirm" aria-labelledby="ultimate-apply-title">
-      <h2 id="ultimate-apply-title">Apply controller settings</h2>
-      <p className="setting-note">{edits.length} modified profile{edits.length === 1 ? "" : "s"}. Changes are written together and verified by readback. Keep the controller connected.</p>
-      {edits.some(e => e.features || e.macros || e.name !== undefined) ? <p className="om-controller-warning">Includes experimental settings. Their physical behavior is not verified.</p> : null}
-      <button type="button" className="om-btn" disabled={!snapshot || busy} onClick={backup}>{backupFor === snapshot ? "Download backup again" : "Download original backup"}</button>
-      <label className="om-controller-confirm-check"><input type="checkbox" checked={backupConfirmed} disabled={!snapshot || backupFor !== snapshot}
-        onChange={event => setBackupConfirmed(event.currentTarget.checked)} />I saved the original configuration backup.</label>
-      <div className="om-controller-actions">
-        <button type="button" className="om-btn" onClick={() => applyDialog.current?.close()}>Cancel</button>
-        <button type="button" className="om-btn is-primary" disabled={busy || !writable || !edits.length || backupFor !== snapshot || !backupConfirmed}
-          onClick={commitEdits}>Apply to controller</button>
-      </div>
-    </dialog>
   </section>;
 }

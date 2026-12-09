@@ -63,12 +63,6 @@
 .om-controller-sequence { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 8px; border-radius: var(--r-sm); background: var(--well); }
 .om-controller-sequence span { font-size: var(--fs-meta); border-radius: var(--r-xs); padding: 3px 6px; background: var(--surface-2); }
 .om-controller-sequence span + span::before { content: "→"; color: var(--text-3); margin-inline-end: 6px; }
-.om-controller-confirm { max-width: min(420px,calc(100vw - 32px)); padding: var(--panel-pad); }
-.om-controller-confirm[open] { display: grid; gap: 12px; }
-.om-controller-confirm h2 { font-size: var(--fs-h2); font-weight: 600; }
-.om-controller-confirm .om-controller-actions { justify-content: flex-end; }
-.om-controller-confirm-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-meta); }
-.om-controller-page .om-controller-confirm input[type=checkbox] { width: auto; accent-color: var(--accent); }
 
 .om-controller-recovery { display: grid; gap: 8px; border-top: 1px solid var(--line-1); padding-top: 8px; }
 .om-controller-circularity-plot { display: block; width: min(200px,100%); margin-inline: auto; height: auto; }

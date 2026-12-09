@@ -8,6 +8,7 @@ export interface ControllerDeviceEntry {
   name: string;
   connected: boolean;
   configurationMode: boolean;
+  batteryPercent?: number;
   selected: boolean;
   canForget: boolean;
   transport: "webhid";

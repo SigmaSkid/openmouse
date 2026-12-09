@@ -3,6 +3,7 @@ import {
   type UltimateBtProfileEdit, type UltimateBtTransportKind,
 } from "@openmouse/controller-protocol/8bitdo";
 import { nativeControllerHid } from "./native-hid";
+import { readBackups, saveBackup } from "./config-backups";
 import { configurationKind, grantedConfigurations, chooseConfiguration, enterConfiguration, supportedPads, gamepadKind, createTransport, exitImmediately, exitConfiguration, type BrowserTransport } from "./ultimate-bt-connection";
 type Config=ReturnType<typeof parseUltimateBtConfiguration>;
 type Sample=Awaited<ReturnType<UltimateBtSession["readDiagnostics"]>>;
@@ -10,7 +11,7 @@ type Version=Awaited<ReturnType<UltimateBtSession["identify"]>>;
 type LogEntry={t:number;event:string}&Record<string,unknown>;
 export interface WorkspaceState {
   busy:boolean; active:boolean; choosing:boolean; uncertain:boolean; testing:boolean;
-  status:string; snapshot?:Config; version?:Version; kind?:UltimateBtTransportKind; sample?:Sample;
+  status:string; snapshot?:Config; version?:Version; kind?:UltimateBtTransportKind; sample?:Sample; batteryPercent?:number;
 }
 const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 const eq=(a:Uint8Array,b:Uint8Array)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -25,6 +26,7 @@ class UltimateWorkspace {
   private writeInFlight=false;
   private records:LogEntry[]=[];
   private initialized=false;
+  private batteryTimer?:ReturnType<typeof setTimeout>;
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return()=>{this.listeners.delete(listener);};};
   private set(patch:Partial<WorkspaceState>){this.state={...this.state,...patch};for(const listener of this.listeners)listener();}
   private log=(event:string,detail:object={})=>{this.records.push({t:performance.now(),event,...detail});if(this.records.length>20000)this.records.shift();};
@@ -41,6 +43,7 @@ class UltimateWorkspace {
     });
     window.addEventListener("pagehide",()=>{
       this.leaving=true;
+      this.cancelBatteryTimer();
       this.set({testing:false});
       exitImmediately(this.device,this.transport,this.writeInFlight||this.state.uncertain);
     });
@@ -48,9 +51,10 @@ class UltimateWorkspace {
     this.log("environment",{webhid:!!hid,gamepad:!!navigator.getGamepads,secure:isSecureContext});
   }
   private clear(){
+    this.cancelBatteryTimer();
     this.transport?.close("Session ended");
     this.transport=this.session=this.device=undefined;
-    this.set({active:false,choosing:false,uncertain:false,testing:false,snapshot:undefined,version:undefined,kind:undefined,sample:undefined});
+    this.set({active:false,choosing:false,uncertain:false,testing:false,snapshot:undefined,version:undefined,kind:undefined,sample:undefined,batteryPercent:undefined});
   }
   private async run(action:()=>Promise<void>){
     if(this.state.busy||this.leaving)return;
@@ -99,6 +103,7 @@ class UltimateWorkspace {
     if(this.session!==session)throw Error("Controller disconnected.");
     this.set({version});
     await this.read();
+    if(this.session===session){await this.readBattery(session);this.scheduleBattery();}
   }
   private async read(){
     const session=this.session;if(!session)throw Error("No configuration session.");
@@ -107,7 +112,44 @@ class UltimateWorkspace {
     this.set({snapshot,status:"Configuration loaded."});
     this.log("configuration",{size:snapshot.raw.length,mode:snapshot.gamepadMode,active:snapshot.activeProfile});
   }
-  reload=()=>this.run(async()=>{await this.stopTest();await this.read();});
+  private batteryValue(sample:Sample):number|undefined {
+    // Limit interpretations to the firmware versions actually investigated.
+    const {kind,version}=this.state;
+    const value=kind==="wired"&&version?.firmware===111?sample.reportedBatteryPercent:
+      kind==="receiver"&&version?.firmware===104?sample.receiverBatteryCandidatePercent:undefined;
+    return value!==undefined&&Number.isInteger(value)&&value>=0&&value<=100?value:undefined;
+  }
+  private async readBattery(session:UltimateBtSession){
+    if(this.session!==session||this.leaving||this.state.uncertain)return;
+    try{
+      const sample=await session.readDiagnostics();
+      if(this.session!==session)return;
+      this.set({batteryPercent:this.batteryValue(sample)});
+    }catch(error){
+      if(this.session!==session)return;
+      // A transport timeout can invalidate the HID handle. Surface this
+      // rather than continuing automatic reads or reporting stale battery.
+      this.log("battery_read_error",{message:String(error)});
+      this.set({batteryPercent:undefined,status:"Battery read failed; reconnect if configuration commands fail."});
+      this.cancelBatteryTimer();
+    }
+  }
+  private cancelBatteryTimer(){if(this.batteryTimer!==undefined){clearTimeout(this.batteryTimer);this.batteryTimer=undefined;}}
+  private scheduleBattery(){
+    this.cancelBatteryTimer();
+    if(!this.session||this.leaving||this.state.uncertain||this.state.batteryPercent===undefined)return;
+    this.batteryTimer=setTimeout(()=>{
+      this.batteryTimer=undefined;
+      const session=this.session;
+      if(!session||this.leaving||this.state.uncertain)return;
+      if(this.state.busy||this.state.testing||document.hidden){this.scheduleBattery();return;}
+      void this.run(async()=>{await this.readBattery(session);if(this.session===session)this.scheduleBattery();});
+    },60000);
+  }
+  reload=()=>this.run(async()=>{
+    await this.stopTest();await this.read();
+    const session=this.session;if(session){await this.readBattery(session);this.scheduleBattery();}
+  });
   writable(){return !!this.session&&!!this.state.snapshot&&!this.state.uncertain&&this.state.snapshot.gamepadMode===3&&
     this.state.version?.firmware===(this.session.kind==="wired"?111:104);}
   apply=(edits:readonly UltimateBtProfileEdit[])=>this.run(async()=>{
@@ -116,6 +158,14 @@ class UltimateWorkspace {
     if(!session||!baseline||!this.writable())throw Error("Configuration is not writable.");
     const expected=editUltimateBtProfiles(baseline.raw,edits);
     if(eq(baseline.raw,expected))return;
+    // Persist the pre-write bytes before issuing any staging or commit
+    // command. No forced download or modal for an ordinary Apply.
+    try{
+      const saved=saveBackup(localStorage,session.kind,this.state.version!.firmware,baseline.raw);
+      this.log("automatic_backup",{savedAt:saved.savedAt,size:saved.bytes.length});
+    }catch(error){
+      throw Error("Automatic backup failed; no settings written. Check browser storage and retry.",{cause:error});
+    }
     this.writeInFlight=true;this.set({status:"Writing and verifying configuration…"});this.log("write_start",{edits});
     try{
       const updated=await session.writeProfileEdits(baseline.raw,edits);
@@ -158,12 +208,21 @@ class UltimateWorkspace {
     this.set({testing:true});
     this.testTask=(async()=>{
       try{while(this.state.testing&&this.session===session&&!document.hidden&&!this.leaving){
-        const sample=await session.readDiagnostics();if(this.state.testing&&this.session===session)this.set({sample});await pause(35);
+        const sample=await session.readDiagnostics();
+        if(this.state.testing&&this.session===session)this.set({sample,batteryPercent:this.batteryValue(sample)});
+        await pause(35);
       }}catch(error){this.set({status:String(error)});this.log("diagnostic_error",{message:String(error)});}
       finally{this.testTask=undefined;this.set({testing:false});}
     })();
   };
   downloadBackup(){const snapshot=this.state.snapshot;if(snapshot)this.download(new Blob([Uint8Array.from(snapshot.raw)],{type:"application/octet-stream"}),"ultimate-bt-backup-"+Date.now()+".bin");}
+  downloadPreviousBackup=()=>{
+    try{
+      const kind=this.state.kind;if(!kind)throw Error("No controller connection.");
+      const entry=readBackups(localStorage,kind)[0];if(!entry)throw Error("No automatic backup saved yet for this connection type.");
+      this.download(new Blob([Uint8Array.from(entry.bytes)],{type:"application/octet-stream"}),"ultimate-bt-"+kind+"-before-"+entry.savedAt+".bin");
+    }catch(error){this.set({status:String(error)});}
+  };
   downloadLog=()=>this.download(new Blob([JSON.stringify(this.records,null,2)],{type:"application/json"}),"ultimate-bt-"+Date.now()+".json");
   private download(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }

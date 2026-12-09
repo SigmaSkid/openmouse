@@ -261,7 +261,7 @@ export function AppSidebar({
             {controllerDevices?.entry ? <SidebarDeviceRow
               device={controllerDevices.entry}
               live={controllerDevices.entry.connected}
-              batteryPercent={null}
+              batteryPercent={controllerDevices.entry.batteryPercent ?? null}
               batteryState="Unknown"
               sparePercent={null}
               spareState="Unknown"
