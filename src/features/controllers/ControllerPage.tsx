@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { Activity, AlertTriangle, BarChart3, ChevronRight, Gamepad2, Gauge, Keyboard, Layers, PenLine, Settings2, SlidersHorizontal, Trash2, Usb, Vibrate, type LucideIcon } from "lucide-react";
 import {
   ULTIMATE_BT_PHYSICAL_BUTTONS, ULTIMATE_BT_BASIC_OUTPUT_CODES, ULTIMATE_BT_FEATURE_BITS, ULTIMATE_BT_PROFILE_ENABLED,
+  ULTIMATE_BT_MAPPING_OUTPUT_CODES, isUltimateBtMappingOutputAllowed, type UltimateBtMappingOutput,
   editUltimateBtProfiles, parseUltimateBtConfiguration, type UltimateBtProfileEdit, type UltimateBtBasicOutput,
   type UltimateBtFeature, type UltimateBtMacro, type UltimateBtRawRange, type UltimateBtPhysicalButton,
 } from "@openmouse/controller-protocol/8bitdo";
@@ -19,10 +20,16 @@ const OUTPUT_LABELS: Partial<Record<UltimateBtBasicOutput, string>> = {
 };
 const OUTPUTS = (Object.keys(ULTIMATE_BT_BASIC_OUTPUT_CODES) as UltimateBtBasicOutput[])
   .map(value => ({ value, label: OUTPUT_LABELS[value] ?? value }));
+function mappingOptions(button: UltimateBtPhysicalButton) {
+  const labels: Partial<Record<UltimateBtMappingOutput, string>> = { ...OUTPUT_LABELS, turbo: "Turbo modifier", autoTurbo: "Auto-turbo modifier" };
+  return (Object.keys(ULTIMATE_BT_MAPPING_OUTPUT_CODES) as UltimateBtMappingOutput[])
+    .filter(value => isUltimateBtMappingOutputAllowed(button, value))
+    .map(value => ({value, label: labels[value] ?? value}));
+}
 const FEATURE_LABELS: Record<UltimateBtFeature, string> = {
   invertLeftX: "Invert X axis", invertLeftY: "Invert Y axis", invertRightX: "Invert X axis", invertRightY: "Invert Y axis",
   swapSticks: "Swap left and right sticks", swapTriggers: "Swap left and right triggers",
-  swapLeftStickDpad: "Swap left stick and D-pad", fourWayDpad: "Four-way D-pad",
+  swapLeftStickDpad: "Swap left stick and D-pad", disableDeadzone: "Disable deadzone", fourWayDpad: "Four-way D-pad",
 };
 const PHYSICAL_LABELS: Partial<Record<UltimateBtPhysicalButton, string>> = {
   A: "A (right)", B: "B (bottom)", X: "X (top)", Y: "Y (left)",
@@ -127,7 +134,7 @@ function RangeEditor({ label, value, max, disabled, onChange, children }: {
 
 function MappingEditor({ profile, original, disabled, change }: {
   profile: Profile; original: Profile; disabled: boolean;
-  change: (button: UltimateBtPhysicalButton, value: UltimateBtBasicOutput) => void;
+  change: (button: UltimateBtPhysicalButton, value: UltimateBtMappingOutput) => void;
 }): ReactNode {
   const [filter, setFilter] = useState<"all" | "changed">("all");
   const count = profile.mappings.filter((code, index) => code !== original.mappings[index]).length;
@@ -149,13 +156,14 @@ function MappingEditor({ profile, original, disabled, change }: {
           <h3 className="om-label">{group.label}</h3>
           {buttons.map(button => {
             const index = ULTIMATE_BT_PHYSICAL_BUTTONS.indexOf(button);
-            const known = OUTPUTS.find(o => ULTIMATE_BT_BASIC_OUTPUT_CODES[o.value] === profile.mappings[index]);
+            const options = mappingOptions(button);
+            const known = options.find(o => ULTIMATE_BT_MAPPING_OUTPUT_CODES[o.value] === profile.mappings[index]);
             const edited = profile.mappings[index] !== original.mappings[index];
-            const saved = OUTPUTS.find(o => ULTIMATE_BT_BASIC_OUTPUT_CODES[o.value] === original.mappings[index]);
+            const saved = options.find(o => ULTIMATE_BT_MAPPING_OUTPUT_CODES[o.value] === original.mappings[index]);
             return <div key={button} className={`om-controller-map-row${edited ? " is-staged" : ""}`}>
               <span className="om-controller-map-label">{PHYSICAL_LABELS[button] ?? button}</span>
               <div><OptionMenu ariaLabel={(PHYSICAL_LABELS[button] ?? button) + " output"} value={known?.value ?? null}
-                options={OUTPUTS} disabled={disabled} onChange={value => change(button, value)} />
+                options={options} disabled={disabled} onChange={value => change(button, value)} />
                 {!known ? <small className="setting-note">Preserving {hex(profile.mappings[index])}</small> : null}
                 {edited ? <small className="setting-note">Saved: {saved?.label ?? hex(original.mappings[index])}</small> : null}
               </div>
@@ -165,7 +173,7 @@ function MappingEditor({ profile, original, disabled, change }: {
       })}
     </div>
     {filter === "changed" && !count ? <p className="setting-note">No edited mappings in this profile.</p> : null}
-    <p className="setting-note">A/B and X/Y follow the physical Nintendo labels on the controller, not the Xbox layout. Unknown firmware assignments remain intact unless explicitly replaced.</p>
+    <p className="setting-note">A/B and X/Y follow the physical Nintendo labels on the controller, not the Xbox layout. Unknown firmware assignments remain intact unless explicitly replaced. Turbo and Auto-turbo are experimental modifier commands available on Star, P1 and P2.</p>
   </>;
 }
 
@@ -439,7 +447,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
           {tab !== "overview" && tab !== "advanced" && tab !== "profiles" && profile.state !== "enabled" ? <div className="workspace-tab-empty"><p>Profile {slot + 1} is {profile.state}.</p><small>Only initialized, enabled slots can be edited. Select another slot.</small></div> : null}
           {tab === "performance" || tab === "buttons" || tab === "macro" ? <p className="om-meta">Editing {profile.name || "Profile " + (slot + 1)}</p> : null}
           {tab === "performance" ? <>
-            <Card title="Sticks" icon={SlidersHorizontal} staged={!!staged?.sticks || !!staged?.features && Object.keys(staged.features).some(k => k.startsWith("invert") || k === "swapSticks" || k === "swapLeftStickDpad" || k === "fourWayDpad")}>
+            <Card title="Sticks" icon={SlidersHorizontal} staged={!!staged?.sticks || !!staged?.features && Object.keys(staged.features).some(k => k.startsWith("invert") || k === "swapSticks" || k === "swapLeftStickDpad" || k === "disableDeadzone" || k === "fourWayDpad")}>
               <p className="setting-note">Green shows configured active travel. The inner and outer limits are independent for each stick; these are not measured response curves.</p>
               <div className="om-controller-grid">
                 {SIDES.map(side => <RangeEditor key={side} label={titleCase(side) + " stick"} value={profile.sticks[side]} max={128}
@@ -449,9 +457,10 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
               </div>
               {feature("swapSticks")}
               {feature("swapLeftStickDpad")}
+              {feature("disableDeadzone")}
               {feature("fourWayDpad")}
               <p className="setting-note">Measure stick circularity in Advanced → Live input test.</p>
-              <details className="om-controller-note"><summary>About stick processing</summary><p className="setting-note">Inversion, swapping and four-way output are experimental. The separate deadzone bypass flag is not exposed until its polarity is verified.</p></details>
+              <details className="om-controller-note"><summary>About stick processing</summary><p className="setting-note">Disable deadzone reduces the built-in radial threshold (128 to 48 internal units) and adjusts firmware scaling. A small built-in deadzone remains. It does not change the configured inner or outer endpoints. Hardware behavior still needs verification.</p></details>
             </Card>
             <Card title="Triggers" icon={Gauge} staged={!!staged?.triggers || staged?.features?.swapTriggers !== undefined}>
               <div className="om-controller-grid">{SIDES.map(side => <RangeEditor key={side} label={titleCase(side) + " trigger"} value={profile.triggers[side]} max={255}
