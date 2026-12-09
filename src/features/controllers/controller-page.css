@@ -51,3 +51,24 @@
   .om-controller-macro-step { grid-template-columns: 24px minmax(0,1fr) 70px 26px; gap: 4px; }
   .om-controller-map-row { grid-template-columns: minmax(0,1fr) minmax(0,52%); }
 }
+
+/* Controller-specific controls remain inside the regular OpenMouse cards. */
+.om-controller-ring { width: min(112px, 100%); height: auto; margin: 0 auto; display: block; }
+.om-controller-endpoints { display: grid; gap: 8px; }
+.om-controller-reset-range { justify-self: end; }
+.om-controller-note summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-meta); }
+.om-controller-note > p { margin-top: 6px; }
+.om-controller-mapping-groups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 14px 18px; align-items: start; }
+.om-controller-map-group { min-width: 0; }
+.om-controller-map-row { grid-template-columns: minmax(0,1fr) minmax(0,54%); }
+.om-controller-map-label { overflow-wrap: anywhere; }
+.om-controller-map-toolbar { flex-wrap: wrap; }
+.om-controller-sequence { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 8px; border-radius: var(--r-sm); background: var(--well); }
+.om-controller-sequence span { font-size: var(--fs-meta); border-radius: var(--r-xs); padding: 3px 6px; background: var(--surface-2); }
+.om-controller-sequence span + span::before { content: "→"; color: var(--text-3); margin-inline-end: 6px; }
+.om-controller-confirm { max-width: min(420px,calc(100vw - 32px)); padding: var(--panel-pad); }
+.om-controller-confirm[open] { display: grid; gap: 12px; }
+.om-controller-confirm h2 { font-size: var(--fs-h2); font-weight: 600; }
+.om-controller-confirm .om-controller-actions { justify-content: flex-end; }
+.om-controller-confirm-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-meta); }
+.om-controller-page .om-controller-confirm input[type=checkbox] { width: auto; accent-color: var(--accent); }

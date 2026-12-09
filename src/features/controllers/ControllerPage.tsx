@@ -23,15 +23,17 @@ const FEATURE_LABELS: Record<UltimateBtFeature, string> = {
   swapLeftStickDpad: "Swap left stick and D-pad", fourWayDpad: "Four-way D-pad",
 };
 const PHYSICAL_LABELS: Partial<Record<UltimateBtPhysicalButton, string>> = {
-  A: "A · right", B: "B · bottom", X: "X · top", Y: "Y · left",
+  A: "A (right)", B: "B (bottom)", X: "X (top)", Y: "Y (left)",
+  L: "L", R: "R", ZL: "L2", ZR: "R2",
   L3: "Left stick click", R3: "Right stick click", minus: "Minus", plus: "Plus",
   star: "Star", home: "Home", up: "Up", down: "Down", left: "Left", right: "Right",
   P1: "P1 · rear paddle", P2: "P2 · rear paddle",
 };
 const BUTTON_GROUPS: readonly { label: string; buttons: readonly UltimateBtPhysicalButton[] }[] = [
+  { label: "Rear paddles", buttons: ["P1", "P2"] },
   { label: "Face buttons", buttons: ["A", "B", "X", "Y"] },
   { label: "Shoulders & triggers", buttons: ["L", "R", "ZL", "ZR"] },
-  { label: "Rear paddles & stick clicks", buttons: ["P1", "P2", "L3", "R3"] },
+  { label: "Stick clicks", buttons: ["L3", "R3"] },
   { label: "D-pad", buttons: ["up", "down", "left", "right"] },
   { label: "System buttons", buttons: ["minus", "plus", "star", "home"] },
 ];
@@ -69,36 +71,99 @@ function Card({ title, icon: Icon, children, staged = false, extra }: {
   </article>;
 }
 
+/** Visualize the configured active travel, not a measured response curve. */
+function RangePreview({ value, max, radial }: { value: UltimateBtRawRange; max: number; radial: boolean }): ReactNode {
+  const start = value.start / max, end = value.end / max;
+  if (!radial) return <div className="om-controller-range-track" aria-hidden="true">
+    <span style={{ left: (100 * start) + "%", width: (100 * (end - start)) + "%" }} />
+  </div>;
+  return <svg className="om-controller-ring" viewBox="0 0 120 120" aria-hidden="true">
+    <circle cx="60" cy="60" r="52" fill="var(--well)" stroke="var(--line-3)" />
+    <circle cx="60" cy="60" r={52 * end} fill="var(--accent)" opacity=".34" />
+    <circle cx="60" cy="60" r={52 * start} fill="var(--well)" stroke={start > 0 ? "var(--line-3)" : "none"} />
+    <path d="M8 60H112 M60 8V112" fill="none" stroke="var(--line-3)" strokeDasharray="2 3" />
+    <circle cx="60" cy="60" r="2" fill="var(--text-2)" />
+  </svg>;
+}
+
 function RangeEditor({ label, value, max, disabled, onChange, children }: {
   label: string; value: UltimateBtRawRange; max: number; disabled: boolean;
   onChange: (value: UltimateBtRawRange) => void; children?: ReactNode;
 }): ReactNode {
   const valid = value.start >= 0 && value.start < value.end && value.end <= max;
   const locked = disabled || !valid;
+  const radial = max === 128;
   return <section className="om-controller-range">
     <div className="om-controller-subhead"><strong>{label}</strong><output>{valid ? percent(value.start, max) + " – " + percent(value.end, max) : "Unknown"}</output></div>
     {valid ? <>
-      <div className="om-controller-range-track" aria-hidden="true"><span style={{ left: (100 * value.start / max) + "%", width: (100 * (value.end - value.start) / max) + "%" }} /></div>
-      {(["start", "end"] as const).map(key => {
-        const name = key === "start" ? "Inner threshold" : "Outer endpoint";
-        return <label className="om-controller-slider" key={key}>
-          <span>{name}</span>
-          <input type="range" min={0} max={max} step={1} value={value[key]} disabled={locked}
-            aria-label={label + " " + name} aria-valuetext={percent(value[key], max)}
-            onInput={event => {
-              const raw = event.currentTarget.valueAsNumber;
-              if (!Number.isInteger(raw)) return;
-              const n = key === "start" ? Math.min(raw, value.end - 1) : Math.max(raw, value.start + 1);
-              event.currentTarget.value = String(n);
-              onChange({ ...value, [key]: n });
-            }} />
-          <output title={value[key] + " / " + max + " raw units"}>{percent(value[key], max)}</output>
-        </label>;
-      })}
-      <small className="setting-note">Raw range: {value.start}–{value.end} / {max}</small>
+      <RangePreview value={value} max={max} radial={radial} />
+      <div className="om-controller-endpoints">
+        {(["start", "end"] as const).map(key => {
+          const name = key === "start" ? radial ? "Inner deadzone" : "Start threshold" : radial ? "Outer endpoint" : "Full press";
+          return <label className="om-controller-slider" key={key}>
+            <span>{name}</span>
+            <input type="range" min={0} max={max} step={1} value={value[key]} disabled={locked}
+              aria-label={label + " " + name} aria-valuetext={percent(value[key], max)}
+              onInput={event => {
+                const raw = event.currentTarget.valueAsNumber;
+                if (!Number.isInteger(raw)) return;
+                const n = key === "start" ? Math.min(raw, value.end - 1) : Math.max(raw, value.start + 1);
+                event.currentTarget.value = String(n);
+                onChange({ ...value, [key]: n });
+              }} />
+            <output title={value[key] + " / " + max + " raw units"}>{percent(value[key], max)}</output>
+          </label>;
+        })}
+      </div>
+      <button type="button" className="om-btn is-ghost is-sm om-controller-reset-range" disabled={locked || (value.start === 0 && value.end === max)}
+        onClick={() => onChange({ start: 0, end: max })}>Full range</button>
     </> : <p className="setting-note">Unrecognized raw range {value.start}–{value.end}. Preserved without editing.</p>}
     {children}
   </section>;
+}
+
+function MappingEditor({ profile, original, disabled, change }: {
+  profile: Profile; original: Profile; disabled: boolean;
+  change: (button: UltimateBtPhysicalButton, value: UltimateBtBasicOutput) => void;
+}): ReactNode {
+  const [filter, setFilter] = useState<"all" | "changed">("all");
+  const count = profile.mappings.filter((code, index) => code !== original.mappings[index]).length;
+  return <>
+    <div className="om-controller-subhead om-controller-map-toolbar">
+      <span className="om-meta">Physical button → Xbox output</span>
+      <Segmented ariaLabel="Show mappings" value={filter} onChange={setFilter} options={[
+        { value: "all", label: "All" }, { value: "changed", label: "Edited (" + count + ")" },
+      ]} />
+    </div>
+    <div className="om-controller-mapping-groups">
+      {BUTTON_GROUPS.map(group => {
+        const buttons = group.buttons.filter(button => {
+          const i = ULTIMATE_BT_PHYSICAL_BUTTONS.indexOf(button);
+          return filter === "all" || profile.mappings[i] !== original.mappings[i];
+        });
+        if (!buttons.length) return null;
+        return <section className="om-controller-map-group" key={group.label}>
+          <h3 className="om-label">{group.label}</h3>
+          {buttons.map(button => {
+            const index = ULTIMATE_BT_PHYSICAL_BUTTONS.indexOf(button);
+            const known = OUTPUTS.find(o => ULTIMATE_BT_BASIC_OUTPUT_CODES[o.value] === profile.mappings[index]);
+            const edited = profile.mappings[index] !== original.mappings[index];
+            const saved = OUTPUTS.find(o => ULTIMATE_BT_BASIC_OUTPUT_CODES[o.value] === original.mappings[index]);
+            return <div key={button} className={`om-controller-map-row${edited ? " is-staged" : ""}`}>
+              <span className="om-controller-map-label">{PHYSICAL_LABELS[button] ?? button}</span>
+              <div><OptionMenu ariaLabel={(PHYSICAL_LABELS[button] ?? button) + " output"} value={known?.value ?? null}
+                options={OUTPUTS} disabled={disabled} onChange={value => change(button, value)} />
+                {!known ? <small className="setting-note">Preserving {hex(profile.mappings[index])}</small> : null}
+                {edited ? <small className="setting-note">Saved: {saved?.label ?? hex(original.mappings[index])}</small> : null}
+              </div>
+            </div>;
+          })}
+        </section>;
+      })}
+    </div>
+    {filter === "changed" && !count ? <p className="setting-note">No edited mappings in this profile.</p> : null}
+    <p className="setting-note">A/B and X/Y follow the physical Nintendo labels on the controller, not the Xbox layout. Unknown firmware assignments remain intact unless explicitly replaced.</p>
+  </>;
 }
 
 function MacroEditor({ profile, disabled, change }: {
@@ -115,7 +180,7 @@ function MacroEditor({ profile, disabled, change }: {
   const locked = disabled || !safe;
   const update = (patch: Partial<UltimateBtMacro>) => change(index, { trigger: m.trigger, steps: m.steps, ...patch });
   return <>
-    <p className="setting-note">Experimental digital macros. Playback has not been hardware-verified. Trigger labels refer to physical buttons; duration is a raw firmware value, not confirmed milliseconds.</p>
+    <p className="setting-note">Experimental · playback unverified. Choose a physical trigger, then build a sequence of button states and neutral intervals.</p>
     <div className="om-controller-subhead"><span className="om-label">Macro slot</span><span className="om-meta">{profile.macroCount} / 4 used</span></div>
     <Segmented ariaLabel="Macro slot" value={selected} onChange={setSelected}
       options={profile.macros.map((macro, i) => ({ value: i, label: (i + 1) + (macro.trigger ? " •" : "") }))} />
@@ -133,7 +198,7 @@ function MacroEditor({ profile, disabled, change }: {
           <OptionMenu ariaLabel="Physical macro trigger" options={MACRO_TRIGGERS} value={m.trigger} disabled={locked} onChange={trigger => update({ trigger })} />
         </label>
         <div className="om-controller-macro-table">
-          <div className="om-controller-macro-step om-controller-macro-head"><span>Step</span><span>Button</span><span>Duration (raw)</span><span /></div>
+          <div className="om-controller-macro-step om-controller-macro-head"><span>Step</span><span>Button</span><span title="Firmware timer value; units not verified">Duration</span><span /></div>
           {m.steps.map((step, n) => <div className="om-controller-macro-step" key={n}>
             <span className="om-meta">{String(n + 1).padStart(2, "0")}</span>
             <OptionMenu ariaLabel={"Macro step " + (n + 1)} options={MACRO_STEPS} value={step.keyMask} disabled={locked}
@@ -151,6 +216,8 @@ function MacroEditor({ profile, disabled, change }: {
               disabled={locked || m.steps.length <= 1} onClick={() => update({ steps: m.steps.filter((_, k) => k !== n) })}><Trash2 size={15} /></button>
           </div>)}
         </div>
+        <div className="om-controller-sequence" aria-label="Macro sequence preview">{m.steps.map((step, i) => <span key={i} title={"Raw duration: " + step.timingIndex}>{MACRO_STEPS.find(o => o.value === step.keyMask)?.label ?? hex(step.keyMask)}</span>)}</div>
+        <p className="setting-note">Duration uses raw timer values, not verified milliseconds. Neutral / release separates button presses.</p>
         <div className="om-controller-actions">
           <button type="button" className="om-btn" disabled={locked || m.steps.length >= 18}
             onClick={() => update({ steps: [...m.steps, { timingIndex: 500, keyMask: 0, digitalJoy: 0 }] })}>Add step ({m.steps.length}/18)</button>
@@ -221,6 +288,8 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
   const [edits, setEdits] = useState<UltimateBtProfileEdit[]>([]);
   const [error, setError] = useState("");
   const [backupFor, setBackupFor] = useState<Config | undefined>(undefined);
+  const [backupConfirmed, setBackupConfirmed] = useState(false);
+  const applyDialog = useRef<HTMLDialogElement>(null);
   const previousSnapshot = useRef<Config | undefined>(undefined);
   const panel = useRef<HTMLElement>(null);
 
@@ -234,7 +303,8 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
     if (!previousSnapshot.current && state.snapshot) setSlot(state.snapshot.activeProfile ?? 0);
     if (!state.snapshot) setTab("overview");
     previousSnapshot.current = state.snapshot;
-    setEdits([]); setError(""); setBackupFor(undefined);
+    setEdits([]); setError(""); setBackupFor(undefined); setBackupConfirmed(false);
+    applyDialog.current?.close();
   }, [state.snapshot]);
 
   const snapshot = state.snapshot;
@@ -263,25 +333,21 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
     } catch (e) { setError(String(e)); }
   }
   const staged = edits.find(e => e.profile === slot);
-  const discard = () => { setEdits([]); setError(""); };
+  const discard = () => { setEdits([]); setError(""); applyDialog.current?.close(); };
   const confirmDiscard = () => !edits.length || confirm("Discard unapplied controller changes?");
   function backup() {
     if (!snapshot) return;
     workspace.downloadBackup();
     setBackupFor(snapshot);
+    setBackupConfirmed(false);
   }
   function apply() {
-    // Applying other enabled slots is permitted even if the currently
-    // selected slot is disabled. The protocol validates every staged edit.
     if (!snapshot || !edits.length || busy || !writable) return;
-    if (backupFor !== snapshot) {
-      backup();
-      setError("Backup download requested. Verify it was saved, then click Apply again.");
-      return;
-    }
-    const experimental = edits.some(e => e.features || e.macros || e.name !== undefined);
-    if (!confirm("Confirm that the backup was saved before applying. Keep OpenMouse open and the controller connected." +
-      (experimental ? "\n\nExperimental fields are included; their physical behavior is not verified." : ""))) return;
+    applyDialog.current?.showModal();
+  }
+  function commitEdits() {
+    if (!snapshot || !edits.length || busy || !writable || backupFor !== snapshot || !backupConfirmed) return;
+    applyDialog.current?.close();
     setError("");
     void workspace.apply(edits);
   }
@@ -384,8 +450,8 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
           {tab === "overview" ? <Summary config={snapshot} version={state.version} kind={state.kind} /> : null}
           {tab !== "overview" && tab !== "advanced" && profile.state !== "enabled" ? <div className="workspace-tab-empty"><p>Profile {slot + 1} is {profile.state}.</p><small>Only initialized, enabled slots can be edited. Select another slot.</small></div> : null}
           {tab === "performance" ? <>
-            <Card title="Sticks" icon={SlidersHorizontal} staged={!!staged?.sticks || !!staged?.features && Object.keys(staged.features).some(k => k.startsWith("invert") || k === "swapSticks")}>
-              <p className="setting-note">Set the inner and outer response thresholds independently for each stick.</p>
+            <Card title="Sticks" icon={SlidersHorizontal} staged={!!staged?.sticks || !!staged?.features && Object.keys(staged.features).some(k => k.startsWith("invert") || k === "swapSticks" || k === "swapLeftStickDpad" || k === "fourWayDpad")}>
+              <p className="setting-note">Green shows configured active travel. The inner and outer limits are independent for each stick; these are not measured response curves.</p>
               <div className="om-controller-grid">
                 {SIDES.map(side => <RangeEditor key={side} label={titleCase(side) + " stick"} value={profile.sticks[side]} max={128}
                   disabled={!available("sticks")} onChange={value => stage({ sticks: { ...staged?.sticks, [side]: value } })}>
@@ -393,6 +459,9 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
                 </RangeEditor>)}
               </div>
               {feature("swapSticks")}
+              {feature("swapLeftStickDpad")}
+              {feature("fourWayDpad")}
+              <details className="om-controller-note"><summary>About stick processing</summary><p className="setting-note">Inversion, swapping and four-way output are experimental. The separate deadzone bypass flag is not exposed until its polarity is verified.</p></details>
             </Card>
             <Card title="Triggers" icon={Gauge} staged={!!staged?.triggers || staged?.features?.swapTriggers !== undefined}>
               <div className="om-controller-grid">{SIDES.map(side => <RangeEditor key={side} label={titleCase(side) + " trigger"} value={profile.triggers[side]} max={255}
@@ -413,31 +482,16 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
             </Card>
             <p className="setting-note">Axis inversion and swapping are experimental. Range and motor writes have verified persistent readback; physical response is still being validated.</p>
           </> : null}
-          {tab === "buttons" ? <Card title="Remap" icon={Gamepad2} staged={!!staged?.mappings}>
-            <p className="setting-note">Physical Nintendo button labels on the left; Windows / Xbox output functions on the right.</p>
-            {BUTTON_GROUPS.map(group => <section className="om-controller-map-group" key={group.label}>
-              <h3 className="om-label">{group.label}</h3>
-              {group.buttons.map(button => {
-                const index = ULTIMATE_BT_PHYSICAL_BUTTONS.indexOf(button);
-                const known = OUTPUTS.find(o => ULTIMATE_BT_BASIC_OUTPUT_CODES[o.value] === profile.mappings[index]);
-                return <div key={button} className={`om-controller-map-row${staged?.mappings?.[button] !== undefined ? " is-staged" : ""}`}>
-                  <span>{PHYSICAL_LABELS[button] ?? button}</span>
-                  <div><OptionMenu ariaLabel={button + " output"} value={known?.value ?? null} options={OUTPUTS}
-                    disabled={!available("mapping")} onChange={value => stage({ mappings: { ...staged?.mappings, [button]: value } })} />
-                  {!known ? <small className="setting-note">Preserving {hex(profile.mappings[index])}</small> : null}</div>
-                </div>;
-              })}
-            </section>)}
+          {tab === "buttons" ? <Card title="Remap" icon={Gamepad2}
+            staged={profile.mappings.some((code, i) => code !== snapshot.profiles[slot].mappings[i])}>
+            <MappingEditor key={slot} profile={profile} original={snapshot.profiles[slot]} disabled={!available("mapping")}
+              change={(button, value) => stage({ mappings: { ...staged?.mappings, [button]: value } })} />
           </Card> : null}
           {tab === "macro" ? <Card title="Digital macros" icon={Keyboard} staged={!!staged?.macros}>
             <MacroEditor key={slot} profile={profile} disabled={!available("macros")}
               change={(index, value) => stage({ macros: { ...staged?.macros, [index]: value } })} />
           </Card> : null}
           {tab === "advanced" ? <>
-            <Card title="D-pad & special features" icon={Settings2} staged={staged?.features?.swapLeftStickDpad !== undefined || staged?.features?.fourWayDpad !== undefined}>
-              {feature("swapLeftStickDpad")}{feature("fourWayDpad")}
-              <p className="setting-note">Experimental firmware flags. Deadzone bypass remains disabled pending verification.</p>
-            </Card>
             <Card title="Live input test" icon={Activity}><LiveDiagnostics sample={state.sample} testing={state.testing} disabled={state.busy || state.uncertain} /></Card>
             <Card title="Diagnostics" icon={Usb}>
               <div className="om-controller-detail"><span>Driver</span><strong>8BitDo · Ultimate Bluetooth</strong></div>
@@ -476,11 +530,24 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
           {state.busy || error || (state.status !== "Configuration loaded." && tab !== "advanced") ? <p className={error ? "om-controller-warning" : "setting-note"} role={error ? "alert" : "status"}>{error || state.status}</p> : null}
         </div> : null}
         {snapshot && edits.length > 0 ? <div className={`apply-bar om-controller-apply${state.busy ? " is-applying" : ""}`} role="region" aria-label="Pending controller changes">
-          <span className="apply-bar-label"><PenLine strokeWidth={1.8} aria-hidden="true" />{edits.length === 1 ? "1 modified profile" : edits.length + " modified profiles"}{backupFor === snapshot ? <em className="apply-bar-summary">Backup requested</em> : null}</span>
+          <span className="apply-bar-label"><PenLine strokeWidth={1.8} aria-hidden="true" />{edits.length === 1 ? "1 modified profile" : edits.length + " modified profiles"}</span>
           <div className="apply-bar-actions"><button type="button" className="apply-bar-revert" disabled={state.busy} onClick={discard}>Revert</button>
-            <button type="button" className="apply-bar-apply" disabled={busy || !writable} onClick={apply}>{state.busy ? "Applying…" : backupFor === snapshot ? "Confirm & apply" : "Apply"}</button></div>
+            <button type="button" className="apply-bar-apply" disabled={busy || !writable} onClick={apply}>{state.busy ? "Applying…" : "Apply"}</button></div>
         </div> : null}
       </div>
     </div>
+    <dialog ref={applyDialog} className="om-controller-confirm" aria-labelledby="ultimate-apply-title">
+      <h2 id="ultimate-apply-title">Apply controller settings</h2>
+      <p className="setting-note">{edits.length} modified profile{edits.length === 1 ? "" : "s"}. Changes are written together and verified by readback. Keep the controller connected.</p>
+      {edits.some(e => e.features || e.macros || e.name !== undefined) ? <p className="om-controller-warning">Includes experimental settings. Their physical behavior is not verified.</p> : null}
+      <button type="button" className="om-btn" disabled={!snapshot || busy} onClick={backup}>{backupFor === snapshot ? "Download backup again" : "Download original backup"}</button>
+      <label className="om-controller-confirm-check"><input type="checkbox" checked={backupConfirmed} disabled={!snapshot || backupFor !== snapshot}
+        onChange={event => setBackupConfirmed(event.currentTarget.checked)} />I saved the original configuration backup.</label>
+      <div className="om-controller-actions">
+        <button type="button" className="om-btn" onClick={() => applyDialog.current?.close()}>Cancel</button>
+        <button type="button" className="om-btn is-primary" disabled={busy || !writable || !edits.length || backupFor !== snapshot || !backupConfirmed}
+          onClick={commitEdits}>Apply to controller</button>
+      </div>
+    </dialog>
   </section>;
 }

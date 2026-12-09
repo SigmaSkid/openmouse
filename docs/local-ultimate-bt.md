@@ -19,3 +19,5 @@ Open the normal Vite URL. The Gamepad API silently discovers a supported control
 ### Device workspace UI
 
 The controller uses the same device rail, workspace tabs and card controls as OpenMouse: Overview, Performance, Buttons, Macro, Advanced and Profiles. Profile selection is available throughout the workspace; edits persist across tabs, and Apply uses the usual pending-change bar appearance. Range controls display percentages derived from raw firmware values and change by a single raw unit, without rounding persisted records to percent increments. Digital macros and battery candidates remain experimental. The large cross-device warning is now a compact status banner, and the sidebar distinguishes configuration mode from a detected normal-mode controller. No new firmware operations or artwork assets were introduced.
+
+The UI uses the Windows driver as a feature reference, not an artwork or layout source. Analog settings show schematic active-travel previews, remapping supports an edited-only filter with saved values, and the apply dialog consolidates backup confirmation and write acknowledgement. No vendor images or firmware commands were added.
