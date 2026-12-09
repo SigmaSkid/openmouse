@@ -1,7 +1,7 @@
 /* Use the native device rail, tabs, card chrome and Apply bar. Only
  * controller-specific layout and visualizations live here. */
 .om-controller-page .setting-card { min-width: 0; }
-.om-controller-page .om-controller-card-heading { display: flex; align-items: center; gap: 9px; }
+.om-controller-page .setting-heading > .om-controller-card-heading { display: flex; align-items: center; gap: 9px; }
 .om-controller-card-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .om-controller-art { display: grid; place-items: center; color: var(--text-3); }
 .om-controller-art > svg { width: 76%; height: auto; max-width: 180px; }

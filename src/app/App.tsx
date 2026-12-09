@@ -265,7 +265,7 @@ export function App(): ReactNode {
       className={[
         "control-shell",
         "om-shell",
-        status || snapshot.keyboard ? "" : "is-empty",
+        status || snapshot.keyboard || resolvedPage === "controllers" ? "" : "is-empty",
         sidebarCollapsed ? "sidebar-collapsed" : "",
         preferences.reducedMotion ? "reduce-interface-motion" : "",
         snapshot.pending.count > 0 ? "has-pending-changes" : "",

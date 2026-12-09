@@ -222,7 +222,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
   const [error, setError] = useState("");
   const [backupFor, setBackupFor] = useState<Config | undefined>(undefined);
   const previousSnapshot = useRef<Config | undefined>(undefined);
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
 
   useEffect(() => { workspace.initialize(); setState(workspace.state); return workspace.subscribe(() => setState(workspace.state)); }, []);
   useEffect(() => { onActiveChange(state.active); }, [state.active, onActiveChange]);
@@ -451,7 +451,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
               </div>
             </Card>
           </> : null}
-          {tab === "profiles" ? <Card title="Onboard profiles" icon={Layers} staged={!!staged?.name || !!staged?.mappings || !!staged?.vibration || !!staged?.sticks || !!staged?.triggers}>
+          {tab === "profiles" ? <Card title="Onboard profiles" icon={Layers} staged={staged?.name !== undefined || !!staged?.mappings || !!staged?.vibration || !!staged?.sticks || !!staged?.triggers}>
             <div className="om-controller-profile-list">{snapshot.profiles.map((p, i) => <button key={i} type="button"
               className={`om-controller-profile-row${slot === i ? " is-selected" : ""}`} disabled={busy} aria-pressed={slot === i} onClick={() => setSlot(i)}>
               <span className="om-controller-profile-number">{i + 1}</span><span><strong>{preview?.profiles[i]?.name || "Profile " + (i + 1)}</strong><small>{p.state === "enabled" ? "Initialized" : titleCase(p.state)}{snapshot.activeProfile === i ? " · active on device" : ""}</small></span>
@@ -476,9 +476,9 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBack, vis
           {state.busy || error || (state.status !== "Configuration loaded." && tab !== "advanced") ? <p className={error ? "om-controller-warning" : "setting-note"} role={error ? "alert" : "status"}>{error || state.status}</p> : null}
         </div> : null}
         {snapshot && edits.length > 0 ? <div className={`apply-bar om-controller-apply${state.busy ? " is-applying" : ""}`} role="region" aria-label="Pending controller changes">
-          <span className="apply-bar-label"><PenLine strokeWidth={1.8} aria-hidden="true" />{edits.length === 1 ? "1 modified profile" : edits.length + " modified profiles"}</span>
+          <span className="apply-bar-label"><PenLine strokeWidth={1.8} aria-hidden="true" />{edits.length === 1 ? "1 modified profile" : edits.length + " modified profiles"}{backupFor === snapshot ? <em className="apply-bar-summary">Backup requested</em> : null}</span>
           <div className="apply-bar-actions"><button type="button" className="apply-bar-revert" disabled={state.busy} onClick={discard}>Revert</button>
-            <button type="button" className="apply-bar-apply" disabled={busy || !writable} onClick={apply}>{state.busy ? "Applying…" : "Apply"}</button></div>
+            <button type="button" className="apply-bar-apply" disabled={busy || !writable} onClick={apply}>{state.busy ? "Applying…" : backupFor === snapshot ? "Confirm & apply" : "Apply"}</button></div>
         </div> : null}
       </div>
     </div>
