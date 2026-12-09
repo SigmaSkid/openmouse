@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import * as control from "../../device/controller";
 import type { ControlSnapshot } from "../../device/types";
 import type { ControllerDeviceActions, DeviceListEntry } from "../controllers/device-entry";
-import { deviceImage, deviceImageFilename, placeholderImage, showcaseDeviceImageUrls } from "../../shared/device-images";
+import { deviceImageCandidates, deviceImageFilename, showcaseDeviceImageUrls } from "../../shared/device-images";
 import { DeviceStats } from "./DeviceStats";
 
 const SHOWCASE_IMAGES = showcaseDeviceImageUrls();
@@ -42,8 +42,18 @@ function useConnect(snapshot: ControlSnapshot): { busy: boolean; disabled: boole
 }
 
 function DeviceArt({ device }: { device: DeviceListEntry }): ReactNode {
+  // Hooks must run unconditionally even if the device category changes.
+  const candidates = device.kind === "controller" ? [] : deviceImageCandidates(
+    { vendorId: device.vendorId, productId: device.productId } as HIDDevice,
+    device.name,
+    device.kind,
+  );
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  useEffect(() => {
+    setCandidateIndex(0);
+  }, [device.name, device.kind]);
   if (device.kind === "controller") return <Gamepad2 size={100} strokeWidth={1.2} aria-hidden="true" />;
-  const src = deviceImage({ vendorId: device.vendorId, productId: device.productId } as HIDDevice, device.name, device.kind);
+  const src = candidates[Math.min(candidateIndex, candidates.length - 1)]!;
   const file = deviceImageFilename(device.name);
   const portrait = file === "noir-m2-nex.png" || file === "noir-s1.png" || file === "noir-e1.png";
   return (
@@ -53,9 +63,8 @@ function DeviceArt({ device }: { device: DeviceListEntry }): ReactNode {
       alt=""
       loading="lazy"
       draggable={false}
-      onError={(event) => {
-        event.currentTarget.onerror = null;
-        event.currentTarget.src = placeholderImage(device.kind);
+      onError={() => {
+        setCandidateIndex((i) => (i + 1 < candidates.length ? i + 1 : i));
       }}
     />
   );
@@ -165,7 +174,7 @@ function DeviceBlock({ snapshot, device, controllerDevices }: { snapshot: Contro
         <DeviceMenu snapshot={snapshot} device={device} onOpen={open} onRemove={remove} />
       </header>
       <span className="om-device-block-meta">
-        {[brand, device.kind === "controller" ? displayText(locale, "Controller") : device.kind === "keyboard" ? t(locale, "home.keyboard") : t(locale, "home.mouse"), device.transport === "bridge" ? t(locale, "bridge.title") : null]
+        {[brand, device.kind === "controller" ? displayText(locale, "Controller") : device.kind === "keyboard" ? t(locale, "home.keyboard") : status?.ui?.receiverOnly ? t(locale, "home.receiver") : t(locale, "home.mouse"), device.transport === "bridge" ? t(locale, "bridge.title") : null]
           .filter(Boolean)
           .join(" · ")}
       </span>

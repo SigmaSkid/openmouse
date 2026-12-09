@@ -5,8 +5,12 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import {
   EGG_BUTTON_MAPPINGS,
   EGG_BUTTON_NAMES,
+  EGG_CPI_DOWNSHIFT_OPTIONS,
+  EGG_SMOOTHING_TUNING_OPTIONS,
   type EggButtonIndex,
   type EggButtonMapping,
+  type EggCpiDownshift,
+  type EggSmoothingTuning,
   type EggSpdtMode,
 } from "@openmouse/protocol/drivers/endgame/egg-op1-hid";
 import {
@@ -61,6 +65,7 @@ import {
 } from "../../../device/finalmouse-slx.ts";
 import { lunafurySettingLabel, lunafuryTrackingVisible } from "../../../device/lunafury-labels.ts";
 import * as control from "../../../device/controller";
+import { loadRedragonMacroStore, saveRedragonMacroStore, toHardwareEvents, toHardwareMacro, REDRAGON_MACRO_MAX_EVENTS, redragonAssignedMacroId, redragonAssignmentKey, pendingRedragonAssignments } from "../../../device/redragon-macros";
 import {
   LEOBOG_MACRO_DOM_BUTTON,
   LEOBOG_MACRO_MOUSE_CHOICES,
@@ -226,7 +231,7 @@ export function DebounceCard({ snapshot }: { snapshot: ControlSnapshot }): React
               id="atk-debounce-toggle"
               label={t(locale, "adv.keyDebounce")}
               value={ms > 0}
-              disabled={snapshot.settingInProgress}
+              disabled={snapshot.settingInProgress || snapshot.settingsPending}
               onChange={(next) => control.applyPulsarValue("debounce", next ? 1 : 0)}
             />
           }
@@ -236,7 +241,7 @@ export function DebounceCard({ snapshot }: { snapshot: ControlSnapshot }): React
           step={1}
           scale={["0 ms", "10 ms", "20 ms"]}
           formatValue={(shown) => `${shown} ms`}
-          disabled={snapshot.settingInProgress}
+          disabled={snapshot.settingInProgress || snapshot.settingsPending}
           pendingKey="debounce"
           onCommit={(next) => control.applyPulsarValue("debounce", next)}
         />
@@ -263,7 +268,7 @@ export function DebounceCard({ snapshot }: { snapshot: ControlSnapshot }): React
           disabled: offered != null && !offered.includes(ms),
         }))}
         value={status.debounceMs}
-        disabled={status.debounceMs === null || status.debounceMs === undefined}
+        disabled={status.debounceMs === null || status.debounceMs === undefined || snapshot.settingsPending}
         onChange={(next) => control.applyPulsarValue("debounce", next)}
       />
     </article>
@@ -314,6 +319,7 @@ export function SleepCard({ snapshot }: { snapshot: ControlSnapshot }): ReactNod
             id="sleep-toggle"
             label={t(locale, "adv.autoSleep")}
             value={asleep}
+            disabled={snapshot.settingsPending}
             onChange={(next) => control.toggleSleep(next)}
           />
         ) : null}
@@ -330,7 +336,7 @@ export function SleepCard({ snapshot }: { snapshot: ControlSnapshot }): ReactNod
           ariaLabel={t(locale, "adv.sleepTimeout")}
           options={options.map(([value, label]) => ({ value, label }))}
           value={status.sleepTimeout}
-          disabled={!asleep}
+          disabled={!asleep || snapshot.settingsPending}
           onChange={(next) => control.applyPulsarValue("sleep", next)}
         />
       )}
@@ -432,6 +438,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
   const ui = status.ui;
   const { traits, capabilities } = snapshot;
   const teevolutionProfile = capabilities?.teevolutionProfile;
+  const locked = snapshot.settingsPending;
 
   const sensorUi = traits.teevolution && teevolutionProfile && status.connectionType
     ? teevolutionSensorModeUi({
@@ -456,9 +463,16 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
     && (status.pollingRateHz ?? 0) >= 8000;
   const angleLabel = t(locale, status.brand === "LunaFury" ? "luna.sensorAngle" : "adv.angleTune");
 
-  const performanceLabel = lunafurySettingLabel(status, locale, "performanceMode") ?? (status.brand === "CRDRAKO"
+  const performanceLabel = lunafurySettingLabel(status, locale, "performanceMode") ?? (status.brand === "VAXEE"
     ? t(locale, "adv.competitive")
-    : status.brand === "Teevolution" ? t(locale, "adv.highestPerf") : t(locale, "adv.perfMode"));
+    : status.brand === "CRDRAKO" ? t(locale, "adv.competitive") : status.brand === "Teevolution" ? t(locale, "adv.highestPerf") : t(locale, "adv.perfMode"));
+  const vaxeeWired = status.brand === "VAXEE" && status.connectionType === "Wired";
+  const confirmedVaxeePerformance = snapshot.deviceStatus?.brand === "VAXEE"
+    ? snapshot.deviceStatus.performanceMode
+    : null;
+  const performanceModeDisabled = locked
+    || (vaxeeWired && confirmedVaxeePerformance === true)
+    || (vaxeeWired && snapshot.gameProfileDraft && confirmedVaxeePerformance === false);
 
   const hyperModeControl = (
     <SwitchRow
@@ -466,6 +480,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
       label={displayText(locale, hyperLabel)}
       value={status.hyperMode}
       hidden={status.hyperMode == null}
+      disabled={locked}
       onChange={(next) => control.applyPulsarToggle("hyperMode", next)}
     />
   );
@@ -484,7 +499,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
               .filter((mode) => mode === "Ultra" || teevolutionProfile.sensorModes.includes(mode))
               .map((mode) => ({ value: mode, label: mode }))}
             value={sensorUi.mode}
-            disabled={!sensorUi.editable}
+            disabled={!sensorUi.editable || locked}
             onChange={(next) => control.applyTeevolutionSensorMode(
               next as NonNullable<typeof status.sensorMode>,
             )}
@@ -505,7 +520,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
             ariaLabel={t(locale, "adv.sensorSampling")}
             options={(["Eco", "High", "Ultra"] as const).map((mode) => ({ value: mode, label: mode }))}
             value={status.sensorMode}
-            disabled={status.sensorModeEditable === false}
+            disabled={status.sensorModeEditable === false || locked}
             onChange={(next) => control.applySensorMode(
               next as NonNullable<typeof status.sensorMode>,
             )}
@@ -518,7 +533,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
         label={displayText(locale, lunafurySettingLabel(status, locale, "motionSync") ?? "Motion Sync")}
         value={status.motionSync}
         hidden={ui?.hideMotionSync === true}
-        disabled={motionSyncBlocked}
+        disabled={motionSyncBlocked || locked}
         onChange={(next) => control.applyPulsarToggle("motionSync", next)}
       />
       {motionSyncBlocked ? (
@@ -529,19 +544,21 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
         label={displayText(locale, angleSnappingLabel)}
         value={status.angleSnapping}
         hidden={ui?.hideAngleSnapping === true || traits.finalmouse}
+        disabled={locked}
         onChange={(next) => control.applyPulsarToggle("angleSnapping", next)}
       />
       <SwitchRow
         id="ripple-control-toggle"
         label={displayText(locale, lunafurySettingLabel(status, locale, "rippleControl") ?? "Ripple control")}
         value={status.rippleControl}
-        hidden={ui?.hideRippleControl === true || traits.finalmouse}
+        hidden={ui?.hideRippleControl === true || traits.finalmouse || status.eggSmoothingTuning != null}
+        disabled={locked}
         onChange={(next) => control.applyPulsarToggle("rippleControl", next)}
       />
       {status.atkAntiMistouchMs != null ? (
         <AtkAntiMistouchControl
           milliseconds={status.atkAntiMistouchMs}
-          busy={snapshot.settingInProgress}
+          busy={snapshot.settingInProgress || locked}
           locale={locale}
         />
       ) : null}
@@ -551,16 +568,32 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
         labelId="performance-mode-label"
         label={displayText(locale, performanceLabel)}
         value={status.performanceMode}
+        disabled={performanceModeDisabled}
         hidden={status.performanceMode == null || traits.eggFamily || traits.finalmouse || !lunafuryTrackingVisible(status)}
         onChange={(next) => control.applyPulsarToggle("performanceMode", next)}
       />
+      {status.brand === "VAXEE" && status.trackingTrajectory != null ? (
+        <div id="vaxee-trajectory-row" className="field-label spaced">
+          <span>{t(locale, "luna.trackingMode")}</span>
+          <OptionMenu
+            id="vaxee-trajectory"
+            ariaLabel={t(locale, "luna.trackingMode")}
+            options={[
+              { value: "Smooth", label: t(locale, "kb.mchRtSmooth") },
+              { value: "Stable", label: t(locale, "kb.mchRtStable") },
+            ]}
+            value={status.trackingTrajectory}
+            onChange={(next) => control.applyTrackingTrajectory(next as "Smooth" | "Stable")}
+          />
+        </div>
+      ) : null}
       {status.brand !== "LunaFury" ? hyperModeControl : null}
       <SwitchRow
         id="turbo-mode-toggle"
         label={t(locale, "adv.turboMode")}
         value={status.turboMode}
         hidden={status.turboMode == null}
-        disabled={status.hyperMode === false}
+        disabled={status.hyperMode === false || locked}
         onChange={(next) => control.applyPulsarToggle("turboMode", next)}
       />
       <SwitchRow
@@ -568,6 +601,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
         label={t(locale, "adv.buttonCombos")}
         value={status.buttonCombination}
         hidden={status.buttonCombination == null}
+        disabled={locked}
         onChange={(next) => control.applyPulsarToggle("buttonCombination", next)}
       />
       <SwitchRow
@@ -575,9 +609,10 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
         label={t(locale, "adv.ultraRange")}
         value={status.longRangeMode}
         hidden={status.longRangeMode == null}
+        disabled={locked}
         onChange={(next) => control.applyPulsarToggle("longRangeMode", next)}
       />
-      {angleTuning != null ? (
+      {angleTuning != null && status.ui?.hideAdvancedAngleTuning !== true ? (
         status.atkSensorMode != null ? (
           <>
             <StepperSlider
@@ -597,7 +632,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
             <small className="setting-note">{displayText(locale, "Precise horizontal movement regardless of mouse grip style. Rotation writes touch calibration and stay locked pending a USB capture — calibrate in ATK HUB for now.")}</small>
           </>
         ) : capabilities?.angleTuningWritable
-          ? <AngleTuningControl value={angleTuning} label={displayText(locale, angleLabel)} disabled={snapshot.settingInProgress} />
+          ? <AngleTuningControl value={angleTuning} label={displayText(locale, angleLabel)} disabled={snapshot.settingInProgress || locked} />
           : (
             <StepperSlider
               id="angle-tune-slider"
@@ -626,7 +661,7 @@ export function ProcessingCard({ snapshot }: { snapshot: ControlSnapshot }): Rea
               label: sleepLabel(value * 10, locale),
             }))}
             value={status.performanceDuration ?? null}
-            disabled={status.performanceMode !== true}
+            disabled={status.performanceMode !== true || locked}
             onChange={(next) => control.applyTeevolutionPerformanceDuration(next)}
           />
         </div>
@@ -1393,6 +1428,45 @@ export function EggV2SensorCard({ snapshot }: { snapshot: ControlSnapshot }): Re
         value={status.eggLedLiftOffDisabled}
         onChange={(next) => control.applyEggLedLiftOff(next)}
       />
+      {status.eggCpiDownshift != null ? (
+        <div className="field-label spaced">
+          <span>{t(locale, "adv.eggCpiDownshift")}</span>
+          <OptionMenu
+            id="egg-cpi-downshift-select"
+            ariaLabel={t(locale, "adv.eggCpiDownshift")}
+            options={EGG_CPI_DOWNSHIFT_OPTIONS.map((mode) => ({
+              value: mode,
+              label: t(locale, ({
+                "Default": "adv.eggDownshiftDefault",
+                "Medium Timer Only": "adv.eggDownshiftMediumTimer",
+                "Light Timer Only": "adv.eggDownshiftLightTimer",
+                "Force Off": "adv.eggDownshiftForceOff",
+              } as const)[mode]),
+            }))}
+            value={status.eggCpiDownshift}
+            onChange={(next) => control.applyEggCpiDownshift(next as EggCpiDownshift)}
+          />
+        </div>
+      ) : null}
+      {status.eggSmoothingTuning != null ? (
+        <div className="field-label spaced">
+          <span>{t(locale, "adv.eggSmoothingTuning")}</span>
+          <OptionMenu
+            id="egg-smoothing-tuning-select"
+            ariaLabel={t(locale, "adv.eggSmoothingTuning")}
+            options={EGG_SMOOTHING_TUNING_OPTIONS.map((mode) => ({
+              value: mode,
+              label: t(locale, ({
+                "Force Off": "adv.eggSmoothingForceOff",
+                "Ripple Control Off": "adv.eggSmoothingRippleOff",
+                "Ripple Control On": "adv.eggSmoothingRippleOn",
+              } as const)[mode]),
+            }))}
+            value={status.eggSmoothingTuning}
+            onChange={(next) => control.applyEggSmoothingTuning(next as EggSmoothingTuning)}
+          />
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -1608,13 +1682,22 @@ const RAZER_KEY_OPTION = "__razer_key__";
 
 export function RazerButtonCard({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
   const locale = snapshot.preferences.locale;
-  const mappings = snapshot.status?.razerButtonMappings;
+  const standard = snapshot.status?.razerButtonMappings;
+  // Written values only: this firmware answers a class `0x02` read with
+  // whichever layer was written last, so a "read" of Hypershift is the Standard
+  // value and must not be shown as if it were the layer's contents.
+  const hypershift = snapshot.status?.razerHypershiftMappings;
+  const layerWritable = snapshot.status?.razerHypershiftWritable === true;
   // Only the models whose firmware was checked for the key encoding offer it —
   // the Viper Mini stores `02 02 <mods> <usage>` where the older clients have
   // no keyboard write at all.
   const keyCapable = control.supportsRazerKeyMapping();
-  const [capturing, setCapturing] = useState<RazerButtonControl | null>(null);
-  useEffect(() => setCapturing(null), [snapshot.activeDeviceKey]);
+  const [layer, setLayer] = useState(0);
+  const [capturing, setCapturing] = useState<{ control: RazerButtonControl; layer: number } | null>(null);
+  useEffect(() => {
+    setCapturing(null);
+    setLayer(0);
+  }, [snapshot.activeDeviceKey]);
   useEffect(() => {
     if (!capturing) return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -1633,13 +1716,14 @@ export function RazerButtonCard({ snapshot }: { snapshot: ControlSnapshot }): Re
         | (event.shiftKey ? RAZER_KEY_MODIFIERS.shift ?? 0 : 0)
         | (event.altKey ? RAZER_KEY_MODIFIERS.alt ?? 0 : 0)
         | (event.metaKey ? RAZER_KEY_MODIFIERS.meta ?? 0 : 0);
-      control.applyRazerKeyMapping(capturing, { mods, usage });
+      control.applyRazerKeyMapping(capturing.control, { mods, usage }, capturing.layer);
       setCapturing(null);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [capturing]);
-  if (!mappings) return null;
+  if (!standard) return null;
+  const mappings = layer === 1 ? (hypershift ?? {}) : standard;
   const busy = snapshot.settingInProgress;
   const rows: Array<{ key: string; name: string; current: string; options: readonly string[]; locked: boolean }> = [];
   // The wheel press and the bottom button are model-specific: only a model
@@ -1648,18 +1732,21 @@ export function RazerButtonCard({ snapshot }: { snapshot: ControlSnapshot }): Re
   const options = (snapshot.status?.razerButtonOptions ?? RAZER_BUTTON_MAPPINGS) as readonly string[];
   for (const con of order) {
     const current = mappings[con];
-    if (!current) continue;
+    // On Hypershift a control nobody has written to yet is unknown, not absent:
+    // keep the row so it can be set, and show it as unread.
+    if (!current && layer === 0) continue;
+    if (layer === 1 && con === RAZER_LOCKED_BUTTON_CONTROL) continue;
     rows.push({
       key: `razer-button-${con}`,
       name: RAZER_BUTTON_CONTROL_LABEL[con],
-      current,
+      current: current ?? "",
       options,
       // Left Click is fixed on the Standard layer — Synapse enforces the same
       // restriction, and the driver throws rather than send it.
       locked: con === RAZER_LOCKED_BUTTON_CONTROL,
     });
   }
-  for (const con of RAZER_TOGGLE_CONTROLS) {
+  for (const con of layer === 1 ? [] : RAZER_TOGGLE_CONTROLS) {
     const current = mappings[con];
     if (!current) continue;
     const info = RAZER_TOGGLE_CONTROL_INFO[con];
@@ -1685,22 +1772,35 @@ export function RazerButtonCard({ snapshot }: { snapshot: ControlSnapshot }): Re
       <div className="setting-heading compact">
         <div><h2>{t(locale, "adv.mapping")}</h2></div>
       </div>
+      {layerWritable ? (
+        <Segmented
+          id="razer-button-layer"
+          ariaLabel={t(locale, "adv.razerLayer")}
+          options={[
+            { value: 0, label: t(locale, "adv.razerLayerStandard") },
+            { value: 1, label: t(locale, "adv.razerLayerHypershift") },
+          ]}
+          value={layer}
+          onChange={setLayer}
+        />
+      ) : null}
       <div className="button-remap-list">
         {rows.map((row) => {
           const staged = snapshot.pending.keys.includes(row.key);
-          const known = row.options.includes(row.current);
+          const known = row.current !== "" && row.options.includes(row.current);
           const rowControl = row.key.startsWith("razer-button-")
             ? row.key.slice("razer-button-".length) as RazerButtonControl
             : null;
           const applyRazerRow = (value: string): void => {
             if (value === RAZER_KEY_OPTION && rowControl) {
-              setCapturing(rowControl);
+              setCapturing({ control: rowControl, layer });
               return;
             }
             if (row.key.startsWith("razer-button-")) {
               control.applyRazerButtonMapping(
                 row.key.slice("razer-button-".length) as RazerButtonControl,
                 value as RazerButtonMapping,
+                layer,
               );
             } else {
               control.applyRazerToggleControl(
@@ -1716,7 +1816,7 @@ export function RazerButtonCard({ snapshot }: { snapshot: ControlSnapshot }): Re
               data-pending-key={row.key}
             >
               <span>{displayText(locale, row.name)}</span>
-              {row.locked ? <output>{displayText(locale, row.current)}</output> : capturing !== null && capturing === rowControl ? (
+              {row.locked ? <output>{displayText(locale, row.current)}</output> : capturing !== null && capturing?.control === rowControl ? (
                 <span className="button-remap-capture">
                   <small className="setting-note">{t(locale, "adv.pressKey")}</small>
                   <button type="button" className="ghost" onClick={() => setCapturing(null)}>
@@ -1728,13 +1828,15 @@ export function RazerButtonCard({ snapshot }: { snapshot: ControlSnapshot }): Re
                   id={row.key}
                   ariaLabel={displayText(locale, row.name)}
                   options={[
-                    ...(known ? [] : [{ value: row.current, label: row.current, disabled: true }]),
+                    ...(known
+                      ? []
+                      : [{ value: row.current, label: row.current || t(locale, "adv.razerLayerUnknown"), disabled: true }]),
                     ...row.options.map((option) => ({ value: option, label: option })),
                     ...(keyCapable && rowControl
                       ? [{ value: RAZER_KEY_OPTION, label: t(locale, "adv.keyboardShortcut") }]
                       : []),
                   ]}
-                  value={row.current}
+                  value={row.current || null}
                   disabled={busy}
                   onChange={applyRazerRow}
                 />
@@ -1876,7 +1978,10 @@ export function PulsarProCard({ snapshot }: { snapshot: ControlSnapshot }): Reac
  * stays brand-agnostic — unlike the Logitech onboard-profile editor, which
  * edits profile *contents* rather than just selecting one.
  */
-export function OnboardProfileCard({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
+export function OnboardProfileCard({ snapshot, children }: {
+  snapshot: ControlSnapshot;
+  children?: ReactNode;
+}): ReactNode {
   const status = snapshot.status;
   if (!status || !status.profileCount || status.activeProfile == null) return null;
   const locale = snapshot.preferences.locale;
@@ -1897,6 +2002,7 @@ export function OnboardProfileCard({ snapshot }: { snapshot: ControlSnapshot }):
           onChange={(next) => control.applyProfileSelection(next)}
         />
       </div>
+      {children}
       <p className="field-note">
         {t(locale, "prof.profileStores")}
       </p>
@@ -3675,13 +3781,67 @@ export function LeobogMacroCard({ snapshot }: { snapshot: ControlSnapshot }): Re
  * brand-agnostic: the driver supplies both the button list and the vocabulary,
  * so nothing here knows what a given mouse can do.
  */
+function redragonCapturedKey(event: {
+  key: string;
+  code: string;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+}): string | null {
+  if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) return null;
+  if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
+  if (/^Digit[0-9]$/.test(event.code)) return event.code.slice(5);
+  if (/^F([1-9]|1[0-2])$/.test(event.key)) return event.key;
+  const names: Record<string, string> = {
+    Enter: "Enter", Escape: "Esc", Backspace: "Backspace", Tab: "Tab",
+    " ": "Space", Insert: "Insert", Home: "Home", PageUp: "Page Up",
+    Delete: "Delete", End: "End", PageDown: "Page Down",
+    ArrowRight: "Right arrow", ArrowLeft: "Left arrow",
+    ArrowDown: "Down arrow", ArrowUp: "Up arrow",
+    "-": "-", "=": "=",
+  };
+  return names[event.key] ?? null;
+}
+
+function redragonComboModifiers(action: string): string[] {
+  const body = action.startsWith("Keys ") ? action.slice(5) : "";
+  return body.split("+").filter((part) => ["Ctrl", "Shift", "Alt", "Win"].includes(part));
+}
+
+function redragonComboKey(action: string): string | null {
+  const body = action.startsWith("Keys ") ? action.slice(5) : action.startsWith("Key ") ? action.slice(4) : "";
+  // `Num+` is a key, not a separator; don't split a trailing `+`.
+  const key = body.split(/\+(?!$)/).find((part) => !["Ctrl", "Shift", "Alt", "Win"].includes(part));
+  return key || null;
+}
+
+function m913ToggleModifier(current: string[], modifier: string): string[] {
+  return current.includes(modifier)
+    ? current.filter(value => value !== modifier)
+    : [...current, modifier];
+}
+
+function m913DefaultAction(index: number): string {
+  if (index < 9) return `Key ${index + 1}`;
+  if (index === 9) return "Key 0";
+  if (index === 10) return "Key Num+";
+  if (index === 11) return "Key Num-";
+  return ["Left click", "Right click", "Middle click", "Three click"][index - 12] ?? "Disabled";
+}
+
 export function ButtonMappingCard({ snapshot }: { snapshot: ControlSnapshot }): ReactNode {
   const [leftLocked, setLeftLocked] = useState(true);
+  const [m913Categories, setM913Categories] = useState<Record<string, "default" | "disabled" | "standard" | "combo" | "macro">>({});
+  const [m913ComboModifiers, setM913ComboModifiers] = useState<Record<string, string[]>>({});
   const status = snapshot.status;
   if (!status?.buttonMappings || !status.buttonOptions?.length) return null;
   const locale = snapshot.preferences.locale;
   const options = status.buttonOptions;
   const isRival650 = status.ui?.family === "steelseries-rival650";
+  const isM913 = status.brand === "Redragon"
+    && (/m913|impact\s*elite/i.test(status.name)
+      || Object.keys(status.buttonMappings ?? {})[0]?.startsWith("Button ") === true);
   const isNoirProfile = isNoirKsnakeStatus(status)
     && snapshot.m2nexProfiles !== null;
   const selectedM2NexProfile = isNoirProfile
@@ -3700,6 +3860,11 @@ export function ButtonMappingCard({ snapshot }: { snapshot: ControlSnapshot }): 
   // fixedButtons lands with mouse-protocol#68; read defensively so this
   // builds against the published protocol until then.
   const fixed = new Set((status as unknown as { fixedButtons?: readonly string[] }).fixedButtons ?? []);
+  const m913Pending = snapshot.pending.keys.filter(k => k.startsWith("button-") || k.startsWith("redragon-macro-")).join(" ");
+  // Reset transient M913 category/modifier drafts when pending changes are discarded or device changes.
+  useEffect(() => {
+    if (!m913Pending) { setM913Categories({}); setM913ComboModifiers({}); }
+  }, [m913Pending, status?.name]);
   return (
     <article id="button-mapping-settings" className="setting-card">
       <div className="setting-heading compact"><div><h2>{t(locale, "map.remap")}</h2></div></div>
@@ -3711,66 +3876,230 @@ export function ButtonMappingCard({ snapshot }: { snapshot: ControlSnapshot }): 
         </>
       ) : null}
       {status.brand === "Keychron" ? <SwitchRow id="keychron-left-lock" label={t(locale, "magnetic.leftLock")} value={leftLocked} onChange={setLeftLocked} /> : null}
-      <div className="button-map-list">
+      <div className={`button-map-list${isM913 ? " button-map-list-m913" : ""}`}>
         {Object.entries(status.buttonMappings).map(([button, deviceAssigned], index) => {
           const assigned = showingDefaults || pendingButtons.has(`button-${button}`)
             ? status.buttonMappings?.[button] ?? mappings[button] ?? deviceAssigned
             : mappings[button] ?? deviceAssigned;
           const selectId = `button-${button.toLowerCase()}-select`;
-          const isFixed = fixed.has(button) || (isRival650 && rival650ButtonLocked(button, mappings))
+          const isFixed = (!isM913 && fixed.has(button)) || (isRival650 && rival650ButtonLocked(button, mappings))
             || (isNoirKsnakeStatus(status) && button === "Left") || (status.brand === "Keychron" && leftLocked && button === "Left");
           const buttonLabel = isRival650
             ? t(locale, RIVAL650_BUTTON_LABELS[button as Rival650ButtonName])
             : displayText(locale, button);
           return (
-            <label key={button} className={`button-map-row${isFixed ? " is-fixed" : ""}`} htmlFor={selectId}>
+            <label
+              key={button}
+              className={`button-map-row${isFixed ? " is-fixed" : ""}`}
+              data-m913-slot={isM913 ? index + 1 : undefined}
+              htmlFor={selectId}
+            >
               <span className="button-map-control">
-                <span className="button-map-index" aria-hidden={!isRival650}>
-                  {displayText(locale, String(index + 1).padStart(isRival650 ? 1 : 2, "0"))}
-                </span>
+                {!isM913 ? (
+                  <span className="button-map-index" aria-hidden={!isRival650}>
+                    {displayText(locale, String(index + 1).padStart(isRival650 ? 1 : 2, "0"))}
+                  </span>
+                ) : null}
                 <span className="button-map-name">{buttonLabel}</span>
               </span>
               <span className="button-map-connector" aria-hidden="true">{displayText(locale, "to")}</span>
               <span className="button-map-select-wrap">
-                <select
-                  id={selectId}
-                  value={options.includes(assigned) ? assigned : ""}
-                  disabled={isFixed || x11MappingsUnread || (isRival650 && (!assigned || snapshot.settingInProgress))}
-                  onChange={(event) => {
-                    if (isRival650) {
-                      control.stageRival650Button(button, event.currentTarget.value);
-                      return;
+                {isM913 ? (() => {
+                  const inferredCategory = assigned === "Disabled" ? "disabled"
+                    : /^Macro( |$)/.test(assigned) ? "macro"
+                      : /^(Key |Keys |Combo:)/.test(assigned) ? "combo" : "standard";
+                  const category = m913Categories[button] ?? inferredCategory;
+                  const standardOptions = options.filter(option =>
+                    !/^Macro( |$)/.test(option) && !/^(Key |Keys |Combo:)/.test(option));
+                  const applyM913 = (value: string): void => {
+                    control.applyDeviceButtonMapping(button, value);
+                    // Remapping to a non-macro action drops any library-macro assignment.
+                    if (value !== "Macro" && !value.startsWith("redragon-macro:")) {
+                      const current = loadRedragonMacroStore();
+                      if (redragonAssignedMacroId(current, control.redragonMacroDeviceKey(), button) !== undefined) {
+                        const assignments = { ...current.assignments };
+                        delete assignments[redragonAssignmentKey(control.redragonMacroDeviceKey(), button)];
+                        saveRedragonMacroStore({ ...current, assignments });
+                      }
                     }
-                    if (selectedM2NexProfile) {
-                      control.updateM2NexProfileButton(button, event.currentTarget.value);
-                      return;
-                    }
-                    control.applyDeviceButtonMapping(button, event.currentTarget.value);
-                  }}
-                >
-                  {/* A macro or an assignment this build cannot name still shows. */}
-                  {!options.includes(assigned) && (
-                    <option value="">
-                      {isRival650 ? t(locale, assigned === RIVAL650_CUSTOM_ASSIGNMENT ? "common.custom" : "diag.unknown")
-                        : status.ui?.x11ConfigurationAvailable && assigned === "Unknown" ? "–" : displayText(locale, assigned)}
-                    </option>
-                  )}
-                  {isRival650
-                    ? <>
-                      {[...RIVAL650_ACTION_LABELS].map(([option, label]) => (
-                        <option key={option} value={option}>{t(locale, label)}</option>
-                      ))}
-                      <optgroup label={t(locale, "map.keysSection")}>
-                        {Object.entries(RIVAL650_KEY_NAMES).map(([option, label]) => (
+                  };
+                  return (
+                    <div className="m913-action-editor">
+                      <select
+                        id={selectId}
+                        value={category}
+                        disabled={isFixed || snapshot.settingInProgress}
+                        aria-label={t(locale, "map.actionCategory")}
+                        onChange={(event) => {
+                          const next = event.currentTarget.value as typeof category;
+                          setM913Categories(previous => ({ ...previous, [button]: next }));
+                          if (next === "default") applyM913(m913DefaultAction(index));
+                          if (next === "disabled") applyM913("Disabled");
+                        }}
+                      >
+                        <option value="default">{t(locale, "map.actionDefault")}</option>
+                        <option value="disabled">{t(locale, "map.actionDisabled")}</option>
+                        <option value="standard">{t(locale, "map.actionStandard")}</option>
+                        <option value="combo">{t(locale, "map.actionCombo")}</option>
+                        <option value="macro">{t(locale, "map.actionMacro")}</option>
+                      </select>
+                      {category === "standard" ? (
+                        <select
+                          value={standardOptions.includes(assigned) ? assigned : ""}
+                          aria-label={t(locale, "map.actionStandard")}
+                          disabled={isFixed || snapshot.settingInProgress}
+                          onChange={(event) => applyM913(event.currentTarget.value)}
+                        >
+                          {!standardOptions.includes(assigned) ? <option value="">{displayText(locale, assigned)}</option> : null}
+                          {standardOptions.map(option => <option key={option} value={option}>{displayText(locale, option)}</option>)}
+                        </select>
+                      ) : null}
+                      {category === "macro" ? (
+                        (() => {
+                          // Created macros (Macros tab) are assigned here; the
+                          // mouse only knows "this button runs a macro".
+                          const redragonStore = loadRedragonMacroStore();
+                          const assignedMacroId = redragonAssignedMacroId(redragonStore, control.redragonMacroDeviceKey(), button);
+                          const macroValue = assignedMacroId ?? "";
+                          const assignMacro = (value: string): void => {
+                            const current = loadRedragonMacroStore();
+                            const macro = current.macros.find((entry) => entry.id === value);
+                            if (!macro) return;
+                            if (toHardwareEvents(macro.events).length > REDRAGON_MACRO_MAX_EVENTS) {
+                              control.pushToast("warning", t(locale, "macro.tooLong"));
+                              return;
+                            }
+                            pendingRedragonAssignments.set(button, macro.id);
+                            // Commit the assignment only after the hardware write succeeds.
+                            control.assignRedragonMacro(button, toHardwareMacro(macro), () => {
+                              pendingRedragonAssignments.delete(button);
+                              const latest = loadRedragonMacroStore();
+                              saveRedragonMacroStore({ ...latest, assignments: { ...latest.assignments, [redragonAssignmentKey(control.redragonMacroDeviceKey(), button)]: macro.id } });
+                            });
+                          };
+                          return (
+                            <select
+                              value={macroValue}
+                              aria-label={t(locale, "map.actionMacro")}
+                              disabled={isFixed || snapshot.settingInProgress}
+                              onChange={(event) => assignMacro(event.currentTarget.value)}
+                            >
+                              {!macroValue ? <option value=""></option> : null}
+                              {redragonStore.macros.map(macro => (
+                                <option key={macro.id} value={macro.id}>{macro.name}</option>
+                              ))}
+                            </select>
+                          );
+                        })()
+                      ) : null}
+                      {category === "combo" ? (
+                        <>
+                          <div className="m913-modifier-buttons" role="group" aria-label={t(locale, "map.actionCombo")}>
+                            {["Ctrl", "Shift", "Alt", "Win"].map((modifier) => {
+                              const selected = (m913ComboModifiers[button] ?? redragonComboModifiers(assigned)).includes(modifier);
+                              return (
+                                <button
+                                  key={modifier}
+                                  type="button"
+                                  className={selected ? "is-selected" : ""}
+                                  aria-pressed={selected}
+                                  onClick={() => {
+                                    const current = m913ComboModifiers[button] ?? redragonComboModifiers(assigned);
+                                    const next = selected
+                                      ? current.filter(value => value !== modifier)
+                                      : [...current, modifier];
+                                    setM913ComboModifiers(previous => ({ ...previous, [button]: next }));
+                                    const key = redragonComboKey(assigned);
+                                    if (key) applyM913(`Keys ${[...next, key].join("+")}`);
+                                  }}
+                                >
+                                  {modifier}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <input
+                            className="m913-key-capture"
+                            readOnly
+                            value={/^(Key |Keys |Combo:)/.test(assigned) ? assigned.replace(/^Combo:/, "").trim() : ""}
+                            placeholder={t(locale, "map.actionCapture")}
+                            aria-label={t(locale, "map.actionCapture")}
+                            onKeyDown={(event) => {
+                              if (event.key === "Meta" || event.key === "OS" || event.code === "MetaLeft" || event.code === "MetaRight") {
+                                event.preventDefault();
+                                const next = m913ToggleModifier(m913ComboModifiers[button] ?? redragonComboModifiers(assigned), "Win");
+                                setM913ComboModifiers(previous => ({ ...previous, [button]: next }));
+                                const key = redragonComboKey(assigned);
+                                if (key) applyM913(`Keys ${[...next, key].join("+")}`);
+                                return;
+                              }
+                              if (["Control", "Shift", "Alt"].includes(event.key)) {
+                                event.preventDefault();
+                                const modifier = event.key === "Control" ? "Ctrl" : event.key;
+                                const next = m913ToggleModifier(m913ComboModifiers[button] ?? redragonComboModifiers(assigned), modifier);
+                                setM913ComboModifiers(previous => ({ ...previous, [button]: next }));
+                                const key = redragonComboKey(assigned);
+                                if (key) applyM913(`Keys ${[...next, key].join("+")}`);
+                                return;
+                              }
+                              const key = redragonCapturedKey(event);
+                              if (!key) return;
+                              event.preventDefault();
+                              const selected = m913ComboModifiers[button] ?? redragonComboModifiers(assigned);
+                              applyM913(`Keys ${[
+                                ...selected,
+                                event.ctrlKey ? "Ctrl" : "",
+                                event.shiftKey ? "Shift" : "",
+                                event.altKey ? "Alt" : "",
+                                event.metaKey ? "Win" : "",
+                                key,
+                              ].filter((value, index, values) => value !== "" && values.indexOf(value) === index).join("+")}`);
+                            }}
+                          />
+                        </>
+                      ) : null}
+                    </div>
+                  );
+                })() : (
+                  <select
+                    id={selectId}
+                    value={options.includes(assigned) ? assigned : ""}
+                    disabled={isFixed || x11MappingsUnread || (isRival650 && (!assigned || snapshot.settingInProgress))}
+                    onChange={(event) => {
+                      if (isRival650) {
+                        control.stageRival650Button(button, event.currentTarget.value);
+                        return;
+                      }
+                      if (selectedM2NexProfile) {
+                        control.updateM2NexProfileButton(button, event.currentTarget.value);
+                        return;
+                      }
+                      control.applyDeviceButtonMapping(button, event.currentTarget.value);
+                    }}
+                  >
+                    {!options.includes(assigned) && (
+                      <option value="">
+                        {isRival650 ? t(locale, assigned === RIVAL650_CUSTOM_ASSIGNMENT ? "common.custom" : "diag.unknown")
+                          : status.ui?.x11ConfigurationAvailable && assigned === "Unknown" ? "–" : displayText(locale, assigned)}
+                      </option>
+                    )}
+                    {isRival650
+                      ? <>
+                        {[...RIVAL650_ACTION_LABELS].map(([option, label]) => (
                           <option key={option} value={option}>{t(locale, label)}</option>
                         ))}
-                        {[...RIVAL650_KEY_LABELS].map(([option, label]) => (
-                          <option key={option} value={option}>{label}</option>
-                        ))}
-                      </optgroup>
-                    </>
-                    : options.map(option => <option key={option} value={option}>{displayText(locale, option)}</option>)}
-                </select>
+                        <optgroup label={t(locale, "map.keysSection")}>
+                          {Object.entries(RIVAL650_KEY_NAMES).map(([option, label]) => (
+                            <option key={option} value={option}>{t(locale, label)}</option>
+                          ))}
+                          {[...RIVAL650_KEY_LABELS].map(([option, label]) => (
+                            <option key={option} value={option}>{label}</option>
+                          ))}
+                        </optgroup>
+                      </>
+                      : options.map(option => <option key={option} value={option}>{displayText(locale, option)}</option>)}
+                  </select>
+                )}
               </span>
             </label>
           );
@@ -3796,7 +4125,7 @@ export function ButtonMappingCard({ snapshot }: { snapshot: ControlSnapshot }): 
           ) : null}
         </div>
       ) : null}
-      {!selectedM2NexProfile && !isRival650 ? (
+      {!selectedM2NexProfile && !isRival650 && options.includes("Default") ? (
         <p className="field-note">{t(locale, "map.defaultNote")}</p>
       ) : null}
     </article>
