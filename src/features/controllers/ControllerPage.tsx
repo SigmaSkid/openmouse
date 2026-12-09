@@ -5,6 +5,7 @@ import {
   ULTIMATE_BT_MAPPING_OUTPUT_CODES, isUltimateBtMappingOutputAllowed, type UltimateBtMappingOutput,
   editUltimateBtProfiles, parseUltimateBtConfiguration, type UltimateBtProfileEdit, type UltimateBtBasicOutput,
   type UltimateBtFeature, type UltimateBtMacro, type UltimateBtRawRange, type UltimateBtPhysicalButton,
+  ULTIMATE_BT_MACRO_DIRECTIONS, isUltimateBtMacroStepSupported, type UltimateBtMacroStep,
 } from "@openmouse/controller-protocol/8bitdo";
 import { OptionMenu, Segmented, StepperSlider, SwitchRow } from "../../shared/ui";
 import { formatRangePercent, parseRangePercent } from "./range-percent";
@@ -177,6 +178,52 @@ function MappingEditor({ profile, original, disabled, change }: {
   </>;
 }
 
+const MACRO_DIRECTIONS = Object.entries(ULTIMATE_BT_MACRO_DIRECTIONS).map(([name,value])=>({
+  value, label: ({neutral:"Neutral",up:"Up",down:"Down",left:"Left",right:"Right",upLeft:"Up-left",upRight:"Up-right",downLeft:"Down-left",downRight:"Down-right"} as Record<string,string>)[name] ?? name,
+}));
+function macroStepLabel(step: UltimateBtMacroStep): string {
+  const labels = MACRO_STEPS.filter(o=>o.value!==0&&(step.keyMask&o.value)!==0).map(o=>o.label);
+  for (const [side,shift] of [["LS",0],["RS",4]] as const) {
+    const direction=(step.digitalJoy>>shift)&15;
+    if(direction)labels.push(side+" "+(MACRO_DIRECTIONS.find(o=>o.value===direction)?.label??hex(direction)));
+  }
+  return labels.join(" + ") || "Neutral / release";
+}
+function MacroStepEditor({ step, index, disabled, onChange, onRemove, removable }: {
+  step: UltimateBtMacroStep; index:number; disabled:boolean;
+  onChange:(step:UltimateBtMacroStep)=>void; onRemove:()=>void; removable:boolean;
+}): ReactNode {
+  return <section className="om-controller-step-editor">
+    <div className="om-controller-step-header">
+      <details className="om-controller-step-details">
+        <summary><span className="om-meta">{String(index+1).padStart(2,"0")}</span><strong>{macroStepLabel(step)}</strong></summary>
+        <div className="om-controller-step-buttons" role="group" aria-label={"Buttons for macro step "+(index+1)}>
+          {MACRO_STEPS.filter(o=>o.value!==0).map(o=><button type="button" className={`om-btn is-sm${(step.keyMask&o.value)!==0?" is-selected":""}`}
+            key={o.value} aria-pressed={(step.keyMask&o.value)!==0} disabled={disabled}
+            onClick={()=>onChange({...step,keyMask:step.keyMask^o.value})}>{o.label}</button>)}
+        </div>
+        <div className="om-controller-grid">
+          {SIDES.map((side,i)=><label className="om-controller-field" key={side}>{side==="left"?"Left stick":"Right stick"}
+            <OptionMenu ariaLabel={side+" stick direction for macro step "+(index+1)} options={MACRO_DIRECTIONS}
+              value={(step.digitalJoy>>(i*4))&15} disabled={disabled} onChange={direction=>onChange({...step,digitalJoy:(step.digitalJoy&~(15<<(i*4)))|(direction<<(i*4))})}/>
+          </label>)}
+        </div>
+        <button type="button" className="om-btn is-ghost is-sm" disabled={disabled||(!step.keyMask&&!step.digitalJoy)}
+          onClick={()=>onChange({...step,keyMask:0,digitalJoy:0})}>Clear step</button>
+      </details>
+      <label className="om-controller-step-duration"><span className="om-meta">Duration (raw)</span><input aria-label={"Duration of step "+(index+1)} type="number" min={0} max={65535}
+        key={index+":"+step.timingIndex} defaultValue={step.timingIndex} disabled={disabled}
+        onBlur={event=>{
+          const timingIndex=event.currentTarget.valueAsNumber;
+          if(Number.isInteger(timingIndex)&&timingIndex>=0&&timingIndex<=65535)onChange({...step,timingIndex});
+          else event.currentTarget.value=String(step.timingIndex);
+        }} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/>
+      </label>
+      <button type="button" className="om-icon-btn" title="Remove step" aria-label={"Remove step "+(index+1)}
+        disabled={disabled||!removable} onClick={onRemove}><Trash2 size={15}/></button>
+    </div>
+  </section>;
+}
 function MacroEditor({ profile, disabled, change }: {
   profile: Profile; disabled: boolean; change: (index: 0 | 1 | 2 | 3, value: UltimateBtMacro | null) => void;
 }): ReactNode {
@@ -187,15 +234,15 @@ function MacroEditor({ profile, disabled, change }: {
   const m = profile.macros[index];
   const active = m.trigger !== 0;
   const safe = valid && (!active || MACRO_TRIGGERS.some(x => x.value === m.trigger) &&
-    m.steps.every(step => step.digitalJoy === 0 && MACRO_STEPS.some(x => x.value === step.keyMask)));
+    m.steps.every(isUltimateBtMacroStepSupported));
   const locked = disabled || !safe;
   const update = (patch: Partial<UltimateBtMacro>) => change(index, { trigger: m.trigger, steps: m.steps, ...patch });
   return <>
-    <p className="setting-note">Experimental · playback unverified. Choose a physical trigger, then build a sequence of button states and neutral intervals.</p>
+    <p className="setting-note">Experimental · playback unverified. Choose a physical trigger, then expand each step to select simultaneous buttons and stick directions.</p>
     <div className="om-controller-subhead"><span className="om-label">Macro slot</span><span className="om-meta">{profile.macroCount} / 4 used</span></div>
     <Segmented ariaLabel="Macro slot" value={selected} onChange={setSelected}
       options={profile.macros.map((macro, i) => ({ value: i, label: (i + 1) + (macro.trigger ? " •" : "") }))} />
-    {!safe ? <p className="setting-note">Unrecognized or analog macro · read-only ({hex(m.trigger)}).</p>
+    {!safe ? <p className="setting-note">Unrecognized macro · read-only ({hex(m.trigger)}).</p>
       : !active ? <div className="om-controller-empty">
         <p>Empty macro slot</p>
         <button type="button" className="om-btn" disabled={locked || index !== profile.macroCount}
@@ -209,26 +256,12 @@ function MacroEditor({ profile, disabled, change }: {
           <OptionMenu ariaLabel="Physical macro trigger" options={MACRO_TRIGGERS} value={m.trigger} disabled={locked} onChange={trigger => update({ trigger })} />
         </label>
         <div className="om-controller-macro-table">
-          <div className="om-controller-macro-step om-controller-macro-head"><span>Step</span><span>Button</span><span title="Firmware timer value; units not verified">Duration</span><span /></div>
-          {m.steps.map((step, n) => <div className="om-controller-macro-step" key={n}>
-            <span className="om-meta">{String(n + 1).padStart(2, "0")}</span>
-            <OptionMenu ariaLabel={"Macro step " + (n + 1)} options={MACRO_STEPS} value={step.keyMask} disabled={locked}
-              onChange={keyMask => update({ steps: m.steps.map((s, k) => k === n ? { ...s, keyMask } : s) })} />
-            <input aria-label={"Duration of step " + (n + 1)} type="number" min={0} max={65535}
-              key={n + ":" + step.timingIndex} defaultValue={step.timingIndex} disabled={locked}
-              onBlur={event => {
-                const timingIndex = event.currentTarget.valueAsNumber;
-                if (Number.isInteger(timingIndex) && timingIndex >= 0 && timingIndex <= 65535)
-                  update({ steps: m.steps.map((s, k) => k === n ? { ...s, timingIndex } : s) });
-                else event.currentTarget.value = String(step.timingIndex);
-              }}
-              onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-            <button type="button" className="om-icon-btn" title="Remove step" aria-label={"Remove step " + (n + 1)}
-              disabled={locked || m.steps.length <= 1} onClick={() => update({ steps: m.steps.filter((_, k) => k !== n) })}><Trash2 size={15} /></button>
-          </div>)}
+          {m.steps.map((step,n)=><MacroStepEditor key={n} step={step} index={n} disabled={locked} removable={m.steps.length>1}
+            onChange={next=>update({steps:m.steps.map((s,k)=>k===n?next:s)})}
+            onRemove={()=>update({steps:m.steps.filter((_,k)=>k!==n)})}/>)}
         </div>
-        <div className="om-controller-sequence" aria-label="Macro sequence preview">{m.steps.map((step, i) => <span key={i} title={"Raw duration: " + step.timingIndex}>{MACRO_STEPS.find(o => o.value === step.keyMask)?.label ?? hex(step.keyMask)}</span>)}</div>
-        <p className="setting-note">Duration uses raw timer values, not verified milliseconds. Neutral / release separates button presses.</p>
+        <div className="om-controller-sequence" aria-label="Macro sequence preview">{m.steps.map((step, i) => <span key={i} title={"Raw duration: " + step.timingIndex}>{macroStepLabel(step)}</span>)}</div>
+        <p className="setting-note">Duration uses raw timer values, not verified milliseconds. Button combinations are physical inputs before remapping. Stick steps use full deflection; if any step uses a stick direction, neutral steps also center the macro sticks.</p>
         <div className="om-controller-actions">
           <button type="button" className="om-btn" disabled={locked || m.steps.length >= 18}
             onClick={() => update({ steps: [...m.steps, { timingIndex: 500, keyMask: 0, digitalJoy: 0 }] })}>Add step ({m.steps.length}/18)</button>
@@ -512,7 +545,7 @@ export function ControllerPage({ onActiveChange, onConnectionChange, onBatteryCh
             <MappingEditor key={slot} profile={profile} original={snapshot.profiles[slot]} disabled={!available("mapping")}
               change={(button, value) => stage({ mappings: { ...staged?.mappings, [button]: value } })} />
           </Card> : null}
-          {tab === "macro" ? <Card title="Digital macros" icon={Keyboard} staged={!!staged?.macros}>
+          {tab === "macro" ? <Card title="Macros" icon={Keyboard} staged={!!staged?.macros}>
             <MacroEditor key={slot} profile={profile} disabled={!available("macros")}
               change={(index, value) => stage({ macros: { ...staged?.macros, [index]: value } })} />
           </Card> : null}

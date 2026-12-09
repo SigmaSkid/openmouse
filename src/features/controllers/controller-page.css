@@ -74,3 +74,16 @@
 .om-controller-circularity-stats > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .om-controller-circularity-stats dt { color: var(--text-3); }
 .om-controller-circularity-stats dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--text-1); }
+
+.om-controller-step-editor { padding: 8px; border: 1px solid var(--line-1); border-radius: var(--r-sm); background: var(--surface-1); }
+.om-controller-step-header { display: grid; grid-template-columns: minmax(0,1fr) minmax(72px,96px) 28px; gap: 8px; align-items: start; }
+.om-controller-step-details { min-width: 0; }
+.om-controller-step-details summary { cursor: pointer; min-width: 0; overflow-wrap: anywhere; padding-block: 7px; }
+.om-controller-step-details summary .om-meta { margin-inline: 5px 8px; }
+.om-controller-step-details summary strong { font-weight: 500; }
+.om-controller-step-details[open] > :not(summary) { margin-top: 8px; }
+.om-controller-step-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.om-controller-step-buttons .om-btn[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.om-controller-step-duration { display: grid; gap: 3px; min-width: 0; }
+.om-controller-step-duration input { font-variant-numeric: tabular-nums; }
+.om-controller-step-header > .om-icon-btn { align-self: start; margin-top: 6px; }
